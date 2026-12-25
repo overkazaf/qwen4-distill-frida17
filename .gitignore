@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.ipynb_checkpoints/
+checkpoints/
+Qwen4-35B-A3B-GGUF/
+qwen4_so_frida17_peft/
+qwen4_so_frida17_lora_gguf/
+*.gguf
+*.so
+teacher_verified_cache.jsonl

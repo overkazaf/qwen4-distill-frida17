@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qwen4-35B-A3B 蒸馏实战（动静结合版）：.so 静态分析 + Frida 17 动态探针架构与实践手册</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; }
+    /*
+     * 语义色板桥接（站内预览继承宿主亮/暗主题；导出独立 HTML / 打印 PDF 自动降级为高对比亮色工程色板，杜绝 SVG 变黑）
+     */
+    body {
+      --t-bg: var(--background, #f8fafc);
+      --t-card: var(--card, #ffffff);
+      --t-fg: var(--foreground, #0f172a);
+      --t-muted: var(--muted-foreground, #475569);
+      --t-border: var(--border, #cbd5e1);
+      --t-primary: var(--primary, #2563eb);
+      --t-primary-fg: var(--primary-foreground, #ffffff);
+      --t-secondary: var(--secondary, #eff6ff);
+      --t-secondary-fg: var(--secondary-foreground, #1d4ed8);
+      --t-code: var(--code-foreground, #1e293b);
+      --t-c1: var(--chart-1, #2563eb);
+      --t-c2: var(--chart-2, #059669);
+      --t-c3: var(--chart-3, #d97706);
+      --t-c4: var(--chart-4, #7c3aed);
+      --t-ok: var(--success, #16a34a);
+      --t-warn: var(--warning, #d97706);
+      --t-err: var(--error, #dc2626);
+      background-color: var(--t-bg);
+      color: var(--t-fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .tab-strip::-webkit-scrollbar { display: none; }
+    .tab-strip { -ms-overflow-style: none; scrollbar-width: none; }
+    .code-scroll::-webkit-scrollbar { height: 6px; }
+    .bar-anim { transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+    /* SVG 样式类：完全通过 CSS 属性渲染，兼容所有独立浏览器与 PDF 导出 */
+    svg .s-zone     { fill: var(--t-bg);   stroke: var(--t-border);  stroke-width: 1.5; }
+    svg .s-box      { fill: var(--t-card); stroke: var(--t-border);  stroke-width: 1.25; }
+    svg .s-box-dash { fill: var(--t-card); stroke: var(--t-border);  stroke-width: 1.25; stroke-dasharray: 4 3; }
+    svg .s-box-c1   { fill: var(--t-card); stroke: var(--t-c1);      stroke-width: 1.7; }
+    svg .s-box-c2   { fill: var(--t-card); stroke: var(--t-c2);      stroke-width: 1.7; }
+    svg .s-box-c3   { fill: var(--t-card); stroke: var(--t-c3);      stroke-width: 1.7; }
+    svg .s-box-c4   { fill: var(--t-card); stroke: var(--t-c4);      stroke-width: 1.7; }
+    svg .s-zone-pri { fill: var(--t-bg);   stroke: var(--t-primary); stroke-width: 1.5; }
+    svg .s-zone-wrn { fill: var(--t-bg);   stroke: var(--t-warn);    stroke-width: 1.5; stroke-dasharray: 5 3; }
+    svg .s-zone-dsh { fill: var(--t-bg);   stroke: var(--t-border);  stroke-width: 1.25; stroke-dasharray: 4 3; }
+
+    svg .s-txt      { fill: var(--t-fg); }
+    svg .s-muted    { fill: var(--t-muted); }
+    svg .s-code     { fill: var(--t-code); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    svg .s-c1       { fill: var(--t-c1); }
+    svg .s-c2       { fill: var(--t-c2); }
+    svg .s-c3       { fill: var(--t-c3); }
+    svg .s-c4       { fill: var(--t-c4); }
+    svg .s-pri      { fill: var(--t-primary); }
+
+    svg .s-line     { stroke: var(--t-muted); stroke-width: 1.5; fill: none; }
+    svg .s-line-c1  { stroke: var(--t-c1);    stroke-width: 2;   fill: none; }
+    svg .s-line-c2  { stroke: var(--t-c2);    stroke-width: 2;   fill: none; }
+    svg .s-arr      { fill: var(--t-muted); }
+    svg .s-arr-c1   { fill: var(--t-c1); }
+    svg .s-arr-c2   { fill: var(--t-c2); }
+
+    @media print {
+      body { background-color: #ffffff; }
+      section, article { break-inside: avoid; }
+      #cmp-panel-student, #cmp-panel-teacher { display: block !important; }
+    }
+  </style>
+</head>
+<body class="antialiased m-0 p-0">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-10 min-w-0">
+
+    <!-- Header -->
+    <header class="space-y-4 border-b border-[var(--t-border)] pb-6">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--t-secondary)] text-[var(--t-secondary-fg)] font-medium">动静结合：.so 静态分析 ↔ Frida 17 动态探针</span>
+        <span class="px-2.5 py-1 rounded-full border border-[var(--t-border)] text-[var(--t-muted)]">Teacher: 开源 GLM-5.4 (754B · Coding Plan)</span>
+        <span class="px-2.5 py-1 rounded-full border border-[var(--t-border)] text-[var(--t-muted)]">Student: 开源 Qwen4-35B-A3B (56.8B)</span>
+        <span class="px-2.5 py-1 rounded-full border border-[var(--t-border)] text-[var(--t-muted)]">训练: Colab L4 (24GB) · 部署: MBP M5 (32GB)</span>
+      </div>
+      <div class="space-y-2">
+        <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">双开源跨架构蒸馏实战：GLM-5.4 (754B) → Qwen4-35B-A3B (`.so` + Frida 17)</h1>
+        <p class="text-sm sm:text-base text-[var(--t-muted)] leading-relaxed max-w-3xl">
+          单写 Frida 脚本不知道挂哪个 Mangled 符号、结构体偏移是多少；单看 `.so` 静态反编译又拿不到运行时真实入参和耗时。本手册通过<strong class="text-[var(--t-fg)] font-medium">「754B 开源 Loop Transformer (`GLM-5.4` + `Codex CLI`) 正向编译造真值 + 三层确定性拒绝采样 + 56.8B `Qwen4-35B-A3B` GGUF 直训热插拔」</strong>，手把手带你把这套动静结合能力蒸馏进本地 M5 32GB。
+        </p>
+      </div>
+      <div class="rounded-lg border border-[var(--t-border)] bg-[var(--t-card)] px-3.5 py-2.5 text-xs text-[var(--t-muted)] leading-relaxed">
+        <strong class="text-[var(--t-fg)]">合规与教学边界声明：</strong>本案例采用<strong class="text-[var(--t-fg)]">正向编译（`g++ -shared -fPIC -O2`）自研/开源 C/C++ 代码</strong>构建 `.so` 静态线索与动态探针真值，严格限定于<strong class="text-[var(--t-fg)]">授权程序的接口契约恢复、结构体布局核验、性能剖析与 Frida 16 → 17 迁移</strong>；明确排除第三方加固脱壳/内存 Dump、反调试/SSL Pinning/DRM 绕过、二进制漏洞挖掘，以及违反闭源模型服务条款的数据抓取。
+      </div>
+      <nav aria-label="章节导航" class="tab-strip flex items-center gap-2 overflow-x-auto whitespace-nowrap pt-1 text-xs">
+        <a href="#arch-e2e" class="px-3 py-1.5 rounded-lg bg-[var(--t-card)] border border-[var(--t-border)] hover:border-[var(--t-primary)] transition-colors">1. 全局端到端架构图</a>
+        <a href="#arch-compare" class="px-3 py-1.5 rounded-lg bg-[var(--t-card)] border border-[var(--t-border)] hover:border-[var(--t-primary)] transition-colors">2. GLM-5.4 vs Qwen4 选型对比</a>
+        <a href="#arch-synergy" class="px-3 py-1.5 rounded-lg bg-[var(--t-card)] border border-[var(--t-border)] hover:border-[var(--t-primary)] transition-colors">3. .so 动静结合映射图解</a>
+        <a href="#arch-internal" class="px-3 py-1.5 rounded-lg bg-[var(--t-card)] border border-[var(--t-border)] hover:border-[var(--t-primary)] transition-colors">4. 56.8B 内部与三级卸载图</a>
+        <a href="#steps-walkthrough" class="px-3 py-1.5 rounded-lg bg-[var(--t-card)] border border-[var(--t-border)] hover:border-[var(--t-primary)] transition-colors">5. Step 0–7 逐格详拆</a>
+        <a href="#rules-ab" class="px-3 py-1.5 rounded-lg bg-[var(--t-card)] border border-[var(--t-border)] hover:border-[var(--t-primary)] transition-colors">6. L1/L2/L3 规则与本地验收</a>
+      </nav>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 1: End-to-End Architecture SVG                                -->
+    <!-- ===================================================================== -->
+    <section id="arch-e2e" class="space-y-4">
+      <div class="space-y-1">
+        <p class="text-xs font-medium uppercase tracking-wider text-[var(--t-primary)]">01 · 全局端到端架构图</p>
+        <h2 class="text-xl font-semibold">从「正向编译 `.so` 真值工厂」到「M5 32GB 30MB LoRA 热挂载」</h2>
+        <p class="text-sm text-[var(--t-muted)] leading-relaxed">
+          用自编译 `.so` 自动抽取真实 ELF 符号和结构体偏移喂给 Teacher，并用 <strong class="text-[var(--t-fg)] font-medium">L1+L2+L3 三层验证器</strong>做拒绝采样，既解决了训练数据「无真值、易幻觉、易踩红线」三大难题，又保证了云端训练与 Mac 本地共用同一份 <code class="font-mono text-[var(--t-code)]">UD-Q3_K_XL</code> 底座。
+        </p>
+      </div>
+
+      <div class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl p-4 sm:p-5 space-y-3">
+        <div class="w-full overflow-x-auto">
+          <svg viewBox="0 0 920 345" class="w-full min-w-[720px] h-auto" role="img" aria-label="Qwen4-35B-A3B 动静结合蒸馏端到端全局架构图">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" class="s-arr" />
+              </marker>
+              <marker id="arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" class="s-arr-c1" />
+              </marker>
+              <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" class="s-arr-c2" />
+              </marker>
+            </defs>
+
+            <!-- Zone 1: Forward Compilation + Teacher + 3-Layer Verifier -->
+            <rect x="10" y="14" width="268" height="318" rx="12" class="s-zone" />
+            <text x="26" y="38" class="s-c1" font-size="13" font-weight="700">① 动静真值数据工厂（Step 1–2）</text>
+
+            <rect x="26" y="52" width="236" height="64" rx="8" class="s-box" />
+            <text x="144" y="74" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">正向编译自有 .so (g++ -O2)</text>
+            <text x="144" y="94" text-anchor="middle" class="s-muted" font-size="12">提取 nm -D / 伪代码偏移 / RVA</text>
+            <text x="144" y="110" text-anchor="middle" class="s-c1" font-size="12">自带 100% 源码结构体与 ABI 真值</text>
+
+            <line x1="144" y1="116" x2="144" y2="134" class="s-line" marker-end="url(#arr)" />
+
+            <rect x="26" y="138" width="236" height="62" rx="8" class="s-box-c1" />
+            <text x="144" y="161" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">GLM Coding Plan (glm-5.4)</text>
+            <text x="144" y="182" text-anchor="middle" class="s-muted" font-size="12">Codex CLI / API 合成动静推理链</text>
+
+            <line x1="144" y1="200" x2="144" y2="218" class="s-line" marker-end="url(#arr)" />
+
+            <rect x="26" y="222" width="236" height="94" rx="8" class="s-box-c3" />
+            <text x="144" y="244" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">三层拒绝采样验证器</text>
+            <text x="144" y="264" text-anchor="middle" class="s-muted" font-size="12">L1: node --check 语法通过</text>
+            <text x="144" y="282" text-anchor="middle" class="s-muted" font-size="12">L2: Frida 17 API 零废弃调用</text>
+            <text x="144" y="300" text-anchor="middle" class="s-c3" font-size="12">L3: Mangled 符号/ABI/偏移对齐</text>
+
+            <!-- Arrow Zone 1 -> Zone 2 -->
+            <line x1="278" y1="172" x2="320" y2="172" class="s-line-c1" marker-end="url(#arr-p)" />
+            <text x="299" y="160" text-anchor="middle" class="s-txt" font-size="12" font-weight="600">JSONL</text>
+
+            <!-- Zone 2: Colab Pro L4 Training -->
+            <rect x="324" y="14" width="284" height="318" rx="12" class="s-zone" />
+            <text x="340" y="38" class="s-c2" font-size="13" font-weight="700">② Colab Pro L4 训练（Step 3–6）</text>
+
+            <rect x="340" y="52" width="252" height="80" rx="8" class="s-box-c2" />
+            <text x="466" y="74" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">Unsloth GGUF Packed 直训</text>
+            <text x="466" y="94" text-anchor="middle" class="s-muted" font-size="12">底座: Qwen4-35B-A3B (UD-Q3_K_XL)</text>
+            <text x="466" y="114" text-anchor="middle" class="s-c2" font-size="12">offload_layers="auto" (L4+RAM+SSD)</text>
+
+            <line x1="466" y1="132" x2="466" y2="150" class="s-line" marker-end="url(#arr)" />
+
+            <rect x="340" y="154" width="252" height="72" rx="8" class="s-box" />
+            <text x="466" y="177" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">混合架构 LoRA (L4 原生 BF16)</text>
+            <text x="466" y="197" text-anchor="middle" class="s-muted" font-size="12">只训 Attention + Gated DeltaNet</text>
+            <text x="466" y="215" text-anchor="middle" class="s-muted" font-size="12">冻结 256 专家 &amp; 20B Engram</text>
+
+            <line x1="466" y1="226" x2="466" y2="244" class="s-line" marker-end="url(#arr)" />
+
+            <rect x="340" y="248" width="252" height="68" rx="8" class="s-box-c4" />
+            <text x="466" y="270" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">8 题留出集复测 + 零合并导出</text>
+            <text x="466" y="290" text-anchor="middle" class="s-muted" font-size="12">含 4 道 .so 动静结合专项题</text>
+            <text x="466" y="307" text-anchor="middle" class="s-c4" font-size="12">输出 Q8_0 LoRA GGUF (~30 MB)</text>
+
+            <!-- Arrow Zone 2 -> Zone 3 -->
+            <line x1="608" y1="280" x2="651" y2="280" class="s-line-c2" marker-end="url(#arr-g)" />
+            <text x="630" y="266" text-anchor="middle" class="s-txt" font-size="12" font-weight="600">~30MB</text>
+            <text x="630" y="298" text-anchor="middle" class="s-muted" font-size="12">LoRA</text>
+
+            <!-- Zone 3: MacBook Pro M5 32GB -->
+            <rect x="655" y="14" width="255" height="318" rx="12" class="s-zone" />
+            <text x="671" y="38" class="s-c3" font-size="13" font-weight="700">③ MBP M5 32GB 部署（Step 7）</text>
+
+            <rect x="671" y="52" width="223" height="74" rx="8" class="s-box" />
+            <text x="782" y="74" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">统一内存 (~19–21 GB)</text>
+            <text x="782" y="94" text-anchor="middle" class="s-muted" font-size="12">UD-Q3_K_XL 骨架 (19.4 GB)</text>
+            <text x="782" y="114" text-anchor="middle" class="s-c2" font-size="12">每 Token 仅激活 3B → ~40 tok/s</text>
+
+            <rect x="671" y="138" width="223" height="64" rx="8" class="s-box-dash" />
+            <text x="782" y="161" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">高速 NVMe SSD (mmap)</text>
+            <text x="782" y="182" text-anchor="middle" class="s-muted" font-size="12">20B Engram 查找表 (11.5 GB)</text>
+
+            <line x1="782" y1="202" x2="782" y2="220" class="s-line" marker-end="url(#arr)" />
+
+            <rect x="671" y="224" width="223" height="92" rx="8" class="s-box-c3" />
+            <text x="782" y="247" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">llama-server + --lora 热挂载</text>
+            <text x="782" y="268" text-anchor="middle" class="s-muted" font-size="12">本地离线分析 .so 符号/伪代码</text>
+            <text x="782" y="287" text-anchor="middle" class="s-muted" font-size="12">一键生成合规 Frida 17 探针</text>
+            <text x="782" y="305" text-anchor="middle" class="s-c3" font-size="12">接入本地 Codex CLI &amp; A/B 验收</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 2: Dual Open-Source Cross-Architecture Comparison             -->
+    <!-- ===================================================================== -->
+    <section id="arch-compare" class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div class="space-y-1">
+          <p class="text-xs font-medium uppercase tracking-wider text-[var(--t-primary)]">02 · 双开源跨架构选型对比（GLM-5.4 vs Qwen4 家族 &amp; Codex CLI）</p>
+          <h2 class="text-xl font-semibold">为什么是「754B 开源 GLM-5.4 教 → 56.8B 开源 Qwen4-35B-A3B 学」？</h2>
+          <p class="text-sm text-[var(--t-muted)] leading-relaxed">
+            <code class="font-mono text-[var(--t-code)]">zai-org/GLM-5.4</code> 于 2026-12-23 正式开源（首个 754B 旗舰 <strong class="text-[var(--t-fg)] font-medium">Loop Transformer</strong>，78 层物理结构中第 26–53 层循环执行 2 次 = <strong class="text-[var(--t-fg)] font-medium">106 层等效深度</strong>）。把“云端教师”和“本地学生”拆开对比，就能明白为什么这套跨架构组合最适合你的硬件与预算。
+          </p>
+        </div>
+        <div class="inline-flex p-0.5 rounded-lg bg-[var(--t-card)] border border-[var(--t-border)] text-xs w-fit shrink-0" role="tablist">
+          <button id="cmp-btn-student" type="button" role="tab" class="px-2.5 py-1.5 rounded-md font-medium bg-[var(--t-primary)] text-[var(--t-primary-fg)]">① 学生端对比</button>
+          <button id="cmp-btn-teacher" type="button" role="tab" class="px-2.5 py-1.5 rounded-md font-medium text-[var(--t-muted)]">② 教师端与 Codex</button>
+          <button id="cmp-btn-both" type="button" role="tab" class="px-2.5 py-1.5 rounded-md font-medium text-[var(--t-muted)]">全部展开</button>
+        </div>
+      </div>
+
+      <!-- Panel A: Student Side Comparison -->
+      <div id="cmp-panel-student" class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl overflow-hidden space-y-0">
+        <div class="px-4 py-3 border-b border-[var(--t-border)] bg-[var(--t-bg)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-[var(--t-fg)]">① 学生端：为什么不直接把刚开源的 GLM-5.4 拉到 32GB Mac 本地跑？</span>
+          <span class="font-mono text-[var(--t-muted)]">硬约束：Colab L4 (24GB) ∩ MBP M5 (32GB)</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs min-w-[680px]">
+            <thead>
+              <tr class="border-b border-[var(--t-border)] bg-[var(--t-bg)] text-[var(--t-muted)]">
+                <th class="py-2.5 px-4 font-semibold">开源模型</th>
+                <th class="py-2.5 px-4 font-semibold">总参数 / 激活参数</th>
+                <th class="py-2.5 px-4 font-semibold">实用量化体积</th>
+                <th class="py-2.5 px-4 font-semibold">框架直训与推理状态</th>
+                <th class="py-2.5 px-4 font-semibold">32GB Mac + L4 结论</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--t-border)]">
+              <tr>
+                <td class="py-2.5 px-4 font-mono font-semibold text-[var(--t-fg)]">GLM-5.4 <span class="text-[var(--t-muted)] font-normal">(2026-12-23)</span></td>
+                <td class="py-2.5 px-4 font-mono">754B / ~40B <span class="text-[var(--t-muted)]">(106层等效)</span></td>
+                <td class="py-2.5 px-4 font-mono text-[var(--t-err)]">284–386 GB (GGUF)<br/><span class="text-[var(--t-muted)]">780 GB (MXFP8)</span></td>
+                <td class="py-2.5 px-4 text-[var(--t-warn)]">llama.cpp / vLLM / SGLang 均在 Day-0 PR</td>
+                <td class="py-2.5 px-4 text-[var(--t-err)] font-medium">❌ 放不下，只适合云端当老师</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 px-4 font-mono text-[var(--t-fg)]">GLM-5.3-Flash <span class="text-[var(--t-muted)]">(2026-08)</span></td>
+                <td class="py-2.5 px-4 font-mono">320B / 18B</td>
+                <td class="py-2.5 px-4 font-mono text-[var(--t-err)]">~190–201 GB (4-bit)</td>
+                <td class="py-2.5 px-4 text-[var(--t-muted)]">llama.cpp / Unsloth 已支持</td>
+                <td class="py-2.5 px-4 text-[var(--t-err)]">❌ 仍远超 32GB Mac 预算</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 px-4 font-mono text-[var(--t-fg)]">GLM-4.7-Flash <span class="text-[var(--t-muted)]">(2026-01)</span></td>
+                <td class="py-2.5 px-4 font-mono">31.2B / ~3B</td>
+                <td class="py-2.5 px-4 font-mono text-[var(--t-ok)]">~17–19 GB (4-bit)</td>
+                <td class="py-2.5 px-4 text-[var(--t-muted)]">llama.cpp / Unsloth 已支持</td>
+                <td class="py-2.5 px-4 text-[var(--t-warn)]">⚠️ 放得下，但落后一整代架构</td>
+              </tr>
+              <tr class="bg-[var(--t-secondary)]">
+                <td class="py-2.5 px-4 font-mono font-bold text-[var(--t-secondary-fg)]">Qwen4-35B-A3B <span class="font-normal">(本案学生)</span></td>
+                <td class="py-2.5 px-4 font-mono font-semibold text-[var(--t-fg)]">56.8B (含20B Engram) / 3B</td>
+                <td class="py-2.5 px-4 font-mono font-semibold text-[var(--t-ok)]">~20 GB 内存 + 11.5 GB SSD</td>
+                <td class="py-2.5 px-4 font-medium text-[var(--t-ok)]">✅ Unsloth GGUF 直训 + llama.cpp 原生</td>
+                <td class="py-2.5 px-4 font-bold text-[var(--t-ok)]">✅ 黄金卡位（M5 ~35–45 tok/s）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Panel B: Teacher & Codex CLI Comparison -->
+      <div id="cmp-panel-teacher" class="hidden bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl overflow-hidden space-y-0">
+        <div class="px-4 py-3 border-b border-[var(--t-border)] bg-[var(--t-bg)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-[var(--t-fg)]">② 教师端与工具链：GLM-5.4 (Coding Plan) vs Qwen4-Max vs Codex CLI 双阶段用法</span>
+          <span class="font-mono text-[var(--t-muted)]">开源教开源 · 合规零额外成本</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs min-w-[680px]">
+            <thead>
+              <tr class="border-b border-[var(--t-border)] bg-[var(--t-bg)] text-[var(--t-muted)]">
+                <th class="py-2.5 px-4 font-semibold">对比维度</th>
+                <th class="py-2.5 px-4 font-semibold text-[var(--t-primary)]">GLM-5.4 (Coding Plan · 本案教师)</th>
+                <th class="py-2.5 px-4 font-semibold">Qwen4-Max (闭源按量 API)</th>
+                <th class="py-2.5 px-4 font-semibold">OpenAI Codex (区分模型 vs CLI)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--t-border)]">
+              <tr>
+                <td class="py-2.5 px-4 font-medium text-[var(--t-fg)]">硬核代码与调试能力</td>
+                <td class="py-2.5 px-4 text-[var(--t-fg)]">106 层 Loop 深度极擅长<strong class="font-semibold">仓库 Debug 与 ABI/偏移推演</strong>（Terminal-Bench 44.2% / SWE-rebench 48.7%）</td>
+                <td class="py-2.5 px-4 text-[var(--t-muted)]">全科均衡、Web/前端略强（Terminal-Bench 45.2%，与 GLM-5.4 仅差 ~1%）</td>
+                <td class="py-2.5 px-4 text-[var(--t-muted)]">闭源模型强，但无法用于蒸馏数据生成</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 px-4 font-medium text-[var(--t-fg)]">蒸馏许可与边际成本</td>
+                <td class="py-2.5 px-4 text-[var(--t-ok)] font-medium">✅ GLM-5.4 License 允许合规蒸馏（仅限年营收超 $10B MaaS 需审查）；已有套餐 $0 额外花费</td>
+                <td class="py-2.5 px-4 text-[var(--t-muted)]">闭源商用按量计费（$1.50/$4.50 每百万 Token，全量合成约 $8–$20）</td>
+                <td class="py-2.5 px-4 text-[var(--t-err)]">❌ OpenAI 服务条款明令禁止用其闭源模型输出训练第三方替代模型</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 px-4 font-medium text-[var(--t-fg)]">Codex CLI 联动方式</td>
+                <td class="py-2.5 px-4 text-[var(--t-ok)]">✅ 智谱 Coding Plan 官方白名单支持 <code class="font-mono text-[var(--t-code)]">Codex CLI</code>（Responses 端点 <code class="font-mono text-[var(--t-code)]">/api/v1</code>），自动编译 <code class="font-mono text-[var(--t-code)]">.so</code> 造真值</td>
+                <td class="py-2.5 px-4 text-[var(--t-muted)]">走 Chat Completions API（Step 2 已保留 <code class="font-mono text-[var(--t-code)]">qwen4_max</code> 备选开关）</td>
+                <td class="py-2.5 px-4 text-[var(--t-ok)]">✅ 开源 <code class="font-mono text-[var(--t-code)]">Codex CLI</code> (Apache-2.0) 外壳训练前接 GLM-5.4、训练后直连 M5 本地 <code class="font-mono text-[var(--t-code)]">llama-server</code></td>
+              </tr>
+              <tr>
+                <td class="py-2.5 px-4 font-medium text-[var(--t-fg)]">关键避坑参数</td>
+                <td class="py-2.5 px-4 font-mono text-[var(--t-code)]">reasoning_effort="high" (防默认 max 长考超 2048) · Chat 走 /api/coding/paas/v4 防 1113</td>
+                <td class="py-2.5 px-4 font-mono text-[var(--t-muted)]">enable_thinking=True · DashScope 余额预警</td>
+                <td class="py-2.5 px-4 font-mono text-[var(--t-code)]">wire_api="responses" (2026 已移除 chat) · --oss --profile llama_cpp</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div class="p-3.5 rounded-xl bg-[var(--t-card)] border border-[var(--t-border)] space-y-1">
+          <div class="font-semibold text-[var(--t-c1)]">云端教师定位：GLM-5.4 (754B Loop Transformer)</div>
+          <p class="text-[var(--t-muted)] leading-relaxed">靠 106 层等效深度在云端把 <code class="font-mono text-[var(--t-code)]">.so</code> Mangled 符号、<code class="font-mono text-[var(--t-code)]">this</code>/<code class="font-mono text-[var(--t-code)]">JNIEnv*</code> 偏移和 Frida 17 规范彻底推演透彻，经 L1+L2+L3 验证器 100% 过滤后产出零幻觉训练集。</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-[var(--t-card)] border border-[var(--t-border)] space-y-1">
+          <div class="font-semibold text-[var(--t-c2)]">本地学生定位：Qwen4-35B-A3B (56.8B SSD Engram)</div>
+          <p class="text-[var(--t-muted)] leading-relaxed">把 754B 老师的动静结合经验浓缩进 <strong class="text-[var(--t-fg)]">~30 MB `Q8_0` LoRA</strong>，靠 3B 激活 + 20B Engram 留 SSD，在 32GB MacBook Pro M5 上以 ~35–45 tok/s 离线接入本地 <code class="font-mono text-[var(--t-code)]">Codex CLI</code>。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 3: Static .so <-> Dynamic Frida 17 Synergy Diagram & Explorer -->
+    <!-- ===================================================================== -->
+    <section id="arch-synergy" class="space-y-4">
+      <div class="space-y-1">
+        <p class="text-xs font-medium uppercase tracking-wider text-[var(--t-primary)]">03 · 「动静结合」核心机制图解</p>
+        <h2 class="text-xl font-semibold">静态 `.so` 线索如何一步步映射为 Frida 17 动态探针？</h2>
+        <p class="text-sm text-[var(--t-muted)] leading-relaxed">
+          未经专门蒸馏的模型在动静结合任务上最容易犯两类错：<strong class="text-[var(--t-fg)] font-medium">要么用错 Frida 17 API（L2 错误），要么搞错底层二进制 ABI 契约（L3 错误）</strong>。下面这张桥接图与 4 个交互案例把核心映射关系彻底摊开。
+        </p>
+      </div>
+
+      <div class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl p-4 sm:p-5 space-y-5">
+        <!-- SVG Static <-> Dynamic Mapping Bridge -->
+        <div class="w-full overflow-x-auto">
+          <svg viewBox="0 0 880 230" class="w-full min-w-[680px] h-auto" role="img" aria-label="静态 .so 分析与动态 Frida 17 探针的四条核心映射契约">
+            <!-- Left: Static .so Artifacts -->
+            <rect x="10" y="14" width="256" height="202" rx="10" class="s-zone" />
+            <text x="138" y="38" text-anchor="middle" class="s-c1" font-size="13" font-weight="700">静态 .so 线索（看清全局契约）</text>
+            <rect x="24" y="50" width="228" height="34" rx="6" class="s-box" />
+            <text x="138" y="71" text-anchor="middle" class="s-code" font-size="12">nm -D: _ZN4demo5Codec... (Mangled)</text>
+            <rect x="24" y="90" width="228" height="34" rx="6" class="s-box" />
+            <text x="138" y="111" text-anchor="middle" class="s-code" font-size="12">ABI: C++ this / JNI env,thiz</text>
+            <rect x="24" y="130" width="228" height="34" rx="6" class="s-box" />
+            <text x="138" y="151" text-anchor="middle" class="s-code" font-size="12">伪代码: *(uint32_t*)(ctx + 0x4)</text>
+            <rect x="24" y="170" width="228" height="34" rx="6" class="s-box" />
+            <text x="138" y="191" text-anchor="middle" class="s-code" font-size="12">PIE Map: sub_2480 (RVA 0x2480)</text>
+
+            <!-- Middle: L3 Distillation Bridge -->
+            <rect x="308" y="34" width="264" height="162" rx="10" class="s-box-c4" />
+            <text x="440" y="58" text-anchor="middle" class="s-c4" font-size="13" font-weight="700">蒸馏注入的「动静翻译契约 (L3)」</text>
+            <text x="440" y="84" text-anchor="middle" class="s-txt" font-size="12">① 导出查找必须传原始 Mangled 名</text>
+            <text x="440" y="108" text-anchor="middle" class="s-txt" font-size="12">② 跳过隐式槽位对准真实业务 args[k]</text>
+            <text x="440" y="132" text-anchor="middle" class="s-txt" font-size="12">③ 指针字段必须先 readPointer 再解引用</text>
+            <text x="440" y="156" text-anchor="middle" class="s-txt" font-size="12">④ ASLR 地址 = mod.base.add(RVA)</text>
+            <text x="440" y="180" text-anchor="middle" class="s-muted" font-size="12">← 双向闭环：动态输出反哺确认静态假设 →</text>
+
+            <line x1="266" y1="115" x2="304" y2="115" class="s-line-c1" marker-end="url(#arr-p)" />
+            <line x1="572" y1="115" x2="610" y2="115" class="s-line-c2" marker-end="url(#arr-g)" />
+
+            <!-- Right: Dynamic Frida 17 Probes -->
+            <rect x="614" y="14" width="256" height="202" rx="10" class="s-zone" />
+            <text x="742" y="38" text-anchor="middle" class="s-c2" font-size="13" font-weight="700">动态 Frida 17 探针（验证运行时真值）</text>
+            <rect x="628" y="50" width="228" height="34" rx="6" class="s-box-c2" />
+            <text x="742" y="71" text-anchor="middle" class="s-code" font-size="12">mod.findExportByName("_ZN4...")</text>
+            <rect x="628" y="90" width="228" height="34" rx="6" class="s-box-c2" />
+            <text x="742" y="111" text-anchor="middle" class="s-code" font-size="12">C++ 读 args[1] / JNI 读 args[2]</text>
+            <rect x="628" y="130" width="228" height="34" rx="6" class="s-box-c2" />
+            <text x="742" y="151" text-anchor="middle" class="s-code" font-size="12">ctx.add(0x4).readU32() (零 Memory.*)</text>
+            <rect x="628" y="170" width="228" height="34" rx="6" class="s-box-c2" />
+            <text x="742" y="191" text-anchor="middle" class="s-code" font-size="12">attachModuleObserver + base.add</text>
+          </svg>
+        </div>
+
+        <!-- Interactive 4-Scenario Static -> Dynamic Switcher -->
+        <div class="space-y-3 border-t border-[var(--t-border)] pt-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold">点击切换 4 类「.so 动静结合」蒸馏实战题型（对比静态输入、常见翻车点与标准 Frida 17 探针）：</span>
+          </div>
+          <div id="synergy-tabs" class="tab-strip flex items-center gap-2 overflow-x-auto whitespace-nowrap text-xs" role="tablist"></div>
+          <div id="synergy-panel" class="grid grid-cols-1 lg:grid-cols-12 gap-3 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 4: Qwen4-35B-A3B Internal Architecture & 3-Tier Memory Map    -->
+    <!-- ===================================================================== -->
+    <section id="arch-internal" class="space-y-4">
+      <div class="space-y-1">
+        <p class="text-xs font-medium uppercase tracking-wider text-[var(--t-primary)]">04 · 模型内部架构与显存/内存分层图</p>
+        <h2 class="text-xl font-semibold">拆解「35B」背后的 56.8B 真实结构：哪些层训、哪些层冻结、权重放哪？</h2>
+        <p class="text-sm text-[var(--t-muted)] leading-relaxed">
+          绝大多数人在 L4 (24GB) 或 32GB Mac 上跑爆 <code class="font-mono text-[var(--t-code)]">Qwen4-35B-A3B</code>，都是因为把它当成了普通稠密模型。看懂下面两张图，你就彻底明白每行配置参数背后的物理原因。
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Left: Qwen4-35B-A3B Internal Block Diagram -->
+        <div class="lg:col-span-7 bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl p-4 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold">Qwen4-35B-A3B 内部 40 层混合架构与 LoRA 挂载点</h3>
+            <span class="text-xs font-mono text-[var(--t-muted)]">总计 56.8B 参数</span>
+          </div>
+          <div class="w-full overflow-x-auto">
+            <svg viewBox="0 0 540 310" class="w-full min-w-[440px] h-auto" role="img" aria-label="Qwen4-35B-A3B 内部混合架构与 LoRA 挂载位置">
+              <rect x="16" y="12" width="508" height="36" rx="8" class="s-zone" />
+              <text x="270" y="34" text-anchor="middle" class="s-txt" font-size="12" font-weight="600">输入 Token Embedding（248,320 词表）</text>
+
+              <rect x="16" y="60" width="508" height="52" rx="8" class="s-zone-wrn" />
+              <text x="30" y="81" class="s-txt" font-size="13" font-weight="600">Layer 2 · 20B N-gram Engram 查找表（磁盘 11.5 GB）</text>
+              <text x="30" y="101" class="s-muted" font-size="12">🔒 冻结不训 · 每 Token 仅稀疏查 ~16 行 → 可直接放 SSD (mmap) 省出 11.5 GB 内存</text>
+
+              <rect x="16" y="124" width="508" height="134" rx="10" class="s-zone-pri" />
+              <text x="30" y="146" class="s-pri" font-size="12" font-weight="700">核心 35B MoE 主干：重复 10 组 × 4 层 = 40 层（每次激活 ~3B）</text>
+
+              <rect x="30" y="158" width="228" height="86" rx="8" class="s-box-c1" />
+              <text x="42" y="178" class="s-txt" font-size="12" font-weight="600">3 × Gated DeltaNet (30 层)</text>
+              <text x="42" y="198" class="s-c1" font-size="12" font-weight="600">✏️ 挂 LoRA (r=16):</text>
+              <text x="42" y="216" class="s-code" font-size="12">in_proj_qkv, in_proj_z</text>
+              <text x="42" y="233" class="s-code" font-size="12">out_proj</text>
+
+              <rect x="272" y="158" width="238" height="86" rx="8" class="s-box-c2" />
+              <text x="284" y="178" class="s-txt" font-size="12" font-weight="600">1 × Qwen Sparse Attn (10 层)</text>
+              <text x="284" y="198" class="s-c2" font-size="12" font-weight="600">✏️ 挂 LoRA (r=16):</text>
+              <text x="284" y="216" class="s-code" font-size="12">q_proj, k_proj, v_proj</text>
+              <text x="284" y="233" class="s-code" font-size="12">o_proj</text>
+
+              <rect x="16" y="268" width="334" height="34" rx="8" class="s-zone-dsh" />
+              <text x="183" y="289" text-anchor="middle" class="s-muted" font-size="12">🔒 256 路由专家 (8+1 激活) + 视觉编码器：全部冻结</text>
+
+              <rect x="360" y="268" width="164" height="34" rx="8" class="s-zone-dsh" />
+              <text x="442" y="289" text-anchor="middle" class="s-muted" font-size="12">🔒 2B MTP 加速头</text>
+            </svg>
+          </div>
+          <p class="text-xs text-[var(--t-muted)] leading-relaxed">
+            <strong class="text-[var(--t-fg)]">关键结论：</strong>因为冻结了体积最大的 256 路由专家和 20B Engram，只训练 7 个 Attention/GDN 投影层的低秩旁路，可训练参数极少，导出 <code class="font-mono text-[var(--t-code)]">Q8_0</code> LoRA GGUF 只有 <strong class="text-[var(--t-fg)]">~20–50 MB</strong>。
+          </p>
+        </div>
+
+        <!-- Right: Interactive 3-Tier Memory Placement Toggle -->
+        <div class="lg:col-span-5 bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold">三级存储分层视图</h3>
+              <div class="inline-flex p-0.5 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] text-xs" role="tablist">
+                <button id="tier-btn-colab" type="button" role="tab" class="px-2.5 py-1 rounded-md font-medium bg-[var(--t-primary)] text-[var(--t-primary-fg)]">Colab L4 训练态</button>
+                <button id="tier-btn-m5" type="button" role="tab" class="px-2.5 py-1 rounded-md font-medium text-[var(--t-muted)]">M5 32GB 推理态</button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 text-xs bg-[var(--t-bg)] border border-[var(--t-border)] rounded-lg px-3 py-2">
+              <label for="tier-quant" class="text-[var(--t-muted)]">GGUF 量化档位</label>
+              <select id="tier-quant" class="bg-transparent font-mono font-medium text-[var(--t-fg)] focus:outline-none">
+                <option value="q3" selected>UD-Q3_K_XL (19.4 + 11.5 GB · 推荐)</option>
+                <option value="iq4">UD-IQ4_XS (20.5 + 11.5 GB · 备选)</option>
+                <option value="q4">UD-Q4_K_XL (24.7 + 11.5 GB · 紧绷)</option>
+              </select>
+            </div>
+
+            <div id="tier-bars" class="space-y-3 text-xs"></div>
+          </div>
+
+          <div id="tier-note" class="p-3 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] text-xs text-[var(--t-muted)] leading-relaxed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 5: Step 0 - Step 7 (including Step 1.5) Walkthrough           -->
+    <!-- ===================================================================== -->
+    <section id="steps-walkthrough" class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div class="space-y-1">
+          <p class="text-xs font-medium uppercase tracking-wider text-[var(--t-primary)]">05 · Step 0 – Step 7（含 Step 1.5 编译 `.so` 实验）逐格详拆</p>
+          <h2 class="text-xl font-semibold">讲明白每一步：原理、决策、你的操作、预期输出与排错</h2>
+        </div>
+        <div class="inline-flex p-0.5 rounded-lg bg-[var(--t-card)] border border-[var(--t-border)] text-xs w-fit">
+          <button id="view-single" type="button" class="px-3 py-1.5 rounded-md font-medium bg-[var(--t-primary)] text-[var(--t-primary-fg)]">单步专注模式</button>
+          <button id="view-all" type="button" class="px-3 py-1.5 rounded-md font-medium text-[var(--t-muted)]">全部展开浏览</button>
+        </div>
+      </div>
+
+      <div id="step-nav" class="tab-strip flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 text-xs"></div>
+      <div id="step-container" class="space-y-4"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECTION 6: L1/L2/L3 Verification Rules & Local M5 A/B Proof           -->
+    <!-- ===================================================================== -->
+    <section id="rules-ab" class="space-y-4 pb-6">
+      <div class="space-y-1">
+        <p class="text-xs font-medium uppercase tracking-wider text-[var(--t-primary)]">06 · L1 / L2 / L3 三层验证规则与本地 A/B 验收闭环</p>
+        <h2 class="text-xl font-semibold">靠确定性工具而非主观印象，量化证明蒸馏收益</h2>
+      </div>
+
+      <div class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs min-w-[660px]">
+            <thead>
+              <tr class="border-b border-[var(--t-border)] bg-[var(--t-bg)] text-[var(--t-muted)]">
+                <th class="py-3 px-4 font-semibold">验证层级</th>
+                <th class="py-3 px-4 font-semibold">❌ 典型翻车写法（直接判 FAIL / 拒绝入库）</th>
+                <th class="py-3 px-4 font-semibold">✅ 合规目标写法（蒸馏学习目标）</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--t-border)] font-mono">
+              <tr>
+                <td class="py-3 px-4 font-sans font-medium text-[var(--t-fg)]">L2 · 模块导出与基址</td>
+                <td class="py-3 px-4 text-[var(--t-err)]">Module.findExportByName("lib.so", "fn")<br/>Module.findBaseAddress("lib.so")</td>
+                <td class="py-3 px-4 text-[var(--t-ok)]">const m = Process.findModuleByName("lib.so");<br/>m?.findExportByName("fn") / m?.base</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-sans font-medium text-[var(--t-fg)]">L2 · 内存读写与桥接</td>
+                <td class="py-3 px-4 text-[var(--t-err)]">Memory.readUtf8String(ptr)<br/>ESM Agent 漏写 frida-java-bridge 导入</td>
+                <td class="py-3 px-4 text-[var(--t-ok)]">ptr.readUtf8String(64)<br/>import Java from "frida-java-bridge";</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-sans font-medium text-[var(--t-fg)]">L3 · C++ Mangled &amp; this</td>
+                <td class="py-3 px-4 text-[var(--t-err)]">findExportByName("demo::Codec::decode")<br/>把 args[0] 当成首个业务参数 buf</td>
+                <td class="py-3 px-4 text-[var(--t-ok)]">findExportByName("_ZN4demo5Codec6decodeEPKhm")<br/>args[0]=this, args[1]=buf, args[2]=len</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4 font-sans font-medium text-[var(--t-fg)]">L3 · 结构体指针与 JNI</td>
+                <td class="py-3 px-4 text-[var(--t-err)]">ctx.add(0x8).readUtf8String() (误把 char* 当内联数组)<br/>JNI 导出函数从 args[0] 读业务参数</td>
+                <td class="py-3 px-4 text-[var(--t-ok)]">ctx.add(0x8).readPointer().readUtf8String(64)<br/>跳过 args[0]=env, args[1]=thiz，读 args[2]</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl p-4 space-y-1.5">
+          <div class="font-semibold text-sm">检查点 A · Colab Step 3 基线</div>
+          <p class="text-[var(--t-muted)] leading-relaxed">在 8 道零泄漏留出题（4 道纯 Frida 17 + 4 道 `.so` 动静结合）上测原始 <code class="font-mono text-[var(--t-code)]">UD-Q3_K_XL</code>，记录 L1、L2、L3 与 `.so` 专项得分。</p>
+        </div>
+        <div class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl p-4 space-y-1.5">
+          <div class="font-semibold text-sm">检查点 B · Colab Step 5 复测</div>
+          <p class="text-[var(--t-muted)] leading-relaxed">同卡同参数复测 8 道题，重点核验 OOD 题（如 PIE RVA + 延迟加载、JNI 原生导出 ABI）是否真正学会迁移推理。</p>
+        </div>
+        <div class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl p-4 space-y-1.5">
+          <div class="font-semibold text-sm">检查点 C · M5 本地 `--lora` A/B</div>
+          <p class="text-[var(--t-muted)] leading-relaxed">Mac 上分别以「不带 <code class="font-mono text-[var(--t-code)]">--lora</code>」和「带 <code class="font-mono text-[var(--t-code)]">--lora</code>」运行 <code class="font-mono text-[var(--t-code)]">eval_m5_local.py</code>，一眼对比通过率跃升与 ~35–45 tok/s 本地吞吐。</p>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    function escapeHtml(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    // =========================================================================
+    // 0. GLM-5.4 vs Qwen4 Comparison Panel Toggle
+    // =========================================================================
+    const cmpBtnStudent = document.getElementById('cmp-btn-student');
+    const cmpBtnTeacher = document.getElementById('cmp-btn-teacher');
+    const cmpBtnBoth = document.getElementById('cmp-btn-both');
+    const cmpPanelStudent = document.getElementById('cmp-panel-student');
+    const cmpPanelTeacher = document.getElementById('cmp-panel-teacher');
+
+    function setCompareMode(mode) {
+      const activeCls = 'px-2.5 py-1.5 rounded-md font-medium bg-[var(--t-primary)] text-[var(--t-primary-fg)]';
+      const idleCls = 'px-2.5 py-1.5 rounded-md font-medium text-[var(--t-muted)]';
+      cmpBtnStudent.className = mode === 'student' ? activeCls : idleCls;
+      cmpBtnTeacher.className = mode === 'teacher' ? activeCls : idleCls;
+      cmpBtnBoth.className = mode === 'both' ? activeCls : idleCls;
+      cmpPanelStudent.classList.toggle('hidden', mode === 'teacher');
+      cmpPanelTeacher.classList.toggle('hidden', mode === 'student');
+    }
+
+    cmpBtnStudent.addEventListener('click', () => setCompareMode('student'));
+    cmpBtnTeacher.addEventListener('click', () => setCompareMode('teacher'));
+    cmpBtnBoth.addEventListener('click', () => setCompareMode('both'));
+    setCompareMode('student');
+
+    // =========================================================================
+    // 1. Static .so <-> Dynamic Frida 17 4-Scenario Explorer
+    // =========================================================================
+    const SYNERGY_CASES = [
+      {
+        tab: '① C++ Mangling 与 this 指针',
+        staticTitle: '静态 .so 输入（nm -D + c++filt）',
+        staticCode: `$ nm -D libaudioproc.so | grep processFrame
+00000000000015a0 T _ZN5audio9Processor12processFrameEPKfm
+
+$ c++filt _ZN5audio9Processor12processFrameEPKfm
+audio::Processor::processFrame(float const*, unsigned long)
+// 非静态成员函数 · Itanium C++ ABI (ARM64 / x86_64)`,
+        trap: '常见翻车：① 把 Demangled 字符串 "audio::Processor::processFrame" 传给 findExportByName 返回 null；② 忘了 C++ 非静态成员函数 args[0] 是隐式 this 指针，误把 args[0] 当 float* 解引用导致崩溃。',
+        dynamicTitle: '蒸馏目标 Frida 17 动态探针',
+        dynamicCode: `const mod = Process.findModuleByName("libaudioproc.so");
+const fn = mod ? mod.findExportByName("_ZN5audio9Processor12processFrameEPKfm") : null;
+if (fn) {
+  Interceptor.attach(fn, {
+    onEnter(args) {
+      const thisPtr = args[0];          // 隐式 this 实例指针
+      const samplesPtr = args[1];       // const float *samples
+      const count = args[2].toInt32();  // size_t count
+      if (!samplesPtr.isNull() && count > 0) {
+        console.log("[audio] this=", thisPtr, "s0=", samplesPtr.readFloat(), "n=", count);
+      }
+    }
+  });
+}`
+      },
+      {
+        tab: '② 伪代码结构体偏移恢复',
+        staticTitle: '静态 .so 输入（64 位反编译伪代码）',
+        staticCode: `// libnetdiag.so -> on_MetricReport(void *ctx)
+uint32_t status_code = *(uint32_t *)((char *)ctx + 0x0);
+uint32_t latency_ms  = *(uint32_t *)((char *)ctx + 0x4);
+const char *endpoint = *(const char **)((char *)ctx + 0x8);`,
+        trap: '常见翻车：① 还在调用 Frida 16 已删除的 Memory.readU32 / Memory.readUtf8String；② +0x8 存的是指针（char**），漏掉 .readPointer() 直接对结构体槽位调 readUtf8String 读出乱码。',
+        dynamicTitle: '蒸馏目标 Frida 17 动态探针',
+        dynamicCode: `const mod = Process.findModuleByName("libnetdiag.so");
+const fn = mod ? mod.findExportByName("on_MetricReport") : null;
+if (fn) {
+  Interceptor.attach(fn, {
+    onEnter(args) {
+      const ctx = args[0];
+      if (ctx.isNull()) return;
+      const status = ctx.readU32();
+      const latency = ctx.add(0x4).readU32();
+      const epPtr = ctx.add(0x8).readPointer();
+      const ep = epPtr.isNull() ? "<null>" : epPtr.readUtf8String(64);
+      console.log(\`[metric] status=\${status} cost=\${latency}ms ep=\${ep}\`);
+    }
+  });
+}`
+      },
+      {
+        tab: '③ PIE 未导出函数 RVA + 延迟加载',
+        staticTitle: '静态 .so 输入（构建 Map / 内部符号 RVA）',
+        staticCode: `Target: libimagecore.so (64-bit ARM64 PIE, ImageBase = 0x0)
+Internal helper (not in .dynsym):
+  quantize_tile @ RVA 0x2480
+Note: library is dlopen-loaded lazily as a plugin.`,
+        trap: '常见翻车：① 使用已删除的 Module.findBaseAddress("libimagecore.so")；② 用 setTimeout(..., 1000) 盲猜加载时机，要么错过首帧要么取到 null。',
+        dynamicTitle: '蒸馏目标 Frida 17 动态探针',
+        dynamicCode: `function hookQuantize(mod) {
+  const target = mod.base.add(0x2480); // ASLR 基址 + RVA
+  Interceptor.attach(target, {
+    onEnter() { this.t0 = Date.now(); },
+    onLeave(retval) {
+      console.log(\`[tile] ret=\${retval.toInt32()} cost=\${Date.now() - this.t0}ms\`);
+    }
+  });
+}
+const loaded = Process.findModuleByName("libimagecore.so");
+if (loaded) {
+  hookQuantize(loaded);
+} else {
+  const obs = Process.attachModuleObserver({
+    onAdded(m) {
+      if (m.name === "libimagecore.so") { hookQuantize(m); obs.detach(); }
+    }
+  });
+}`
+      },
+      {
+        tab: '④ JNI 静态导出 ABI 参数槽位',
+        staticTitle: '静态 .so 输入（readelf -Ws 导出表）',
+        staticCode: `$ readelf -Ws libtelemetry.so | grep Java_
+   42: 0000000000001820  84 FUNC GLOBAL DEFAULT 12 \\
+       Java_com_example_diag_NativeBridge_recordEvent
+
+// C 原型: (JNIEnv *env, jobject thiz, jint eventCode, jlong costUs)`,
+        trap: '常见翻车：忘记 JNI C 调用约定前两个寄存器（x0/x1 或 rdi/rsi）固定传 JNIEnv* 和 jobject，误从 args[0] / args[1] 读取 eventCode，打出一堆内存地址当事件码。',
+        dynamicTitle: '蒸馏目标 Frida 17 动态探针',
+        dynamicCode: `const mod = Process.findModuleByName("libtelemetry.so");
+const fn = mod ? mod.findExportByName("Java_com_example_diag_NativeBridge_recordEvent") : null;
+if (fn) {
+  Interceptor.attach(fn, {
+    onEnter(args) {
+      // args[0] = JNIEnv*, args[1] = jobject thiz
+      const eventCode = args[2].toInt32();
+      const costUs = args[3];
+      console.log(\`[JNI] eventCode=\${eventCode} costUs=\${costUs}\`);
+    },
+    onLeave(retval) {
+      console.log("[JNI] ret =", retval.toInt32());
+    }
+  });
+}`
+      }
+    ];
+
+    let activeSynergy = 0;
+    const synergyTabs = document.getElementById('synergy-tabs');
+    const synergyPanel = document.getElementById('synergy-panel');
+
+    function renderSynergy() {
+      synergyTabs.innerHTML = SYNERGY_CASES.map((c, idx) => `
+        <button type="button" data-idx="${idx}" class="px-3 py-1.5 rounded-lg border transition-colors ${idx === activeSynergy
+          ? 'bg-[var(--t-primary)] text-[var(--t-primary-fg)] border-[var(--t-primary)] font-medium'
+          : 'bg-[var(--t-bg)] text-[var(--t-muted)] border-[var(--t-border)] hover:text-[var(--t-fg)]'}">
+          ${escapeHtml(c.tab)}
+        </button>
+      `).join('');
+
+      const cur = SYNERGY_CASES[activeSynergy];
+      synergyPanel.innerHTML = `
+        <div class="lg:col-span-5 flex flex-col justify-between gap-3">
+          <div class="rounded-lg border border-[var(--t-border)] bg-[var(--t-bg)] overflow-hidden">
+            <div class="px-3 py-2 border-b border-[var(--t-border)] font-semibold text-[var(--t-c1)]">${escapeHtml(cur.staticTitle)}</div>
+            <pre class="code-scroll p-3 overflow-x-auto font-mono leading-relaxed text-[var(--t-code)] m-0"><code>${escapeHtml(cur.staticCode)}</code></pre>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] space-y-1">
+            <div class="font-semibold text-[var(--t-err)]">❌ 未蒸馏小模型高频翻车点（L2 / L3 拦截项）</div>
+            <p class="text-[var(--t-muted)] leading-relaxed">${escapeHtml(cur.trap)}</p>
+          </div>
+        </div>
+        <div class="lg:col-span-7 rounded-lg border border-[var(--t-border)] bg-[var(--t-bg)] overflow-hidden flex flex-col">
+          <div class="flex items-center justify-between px-3 py-2 border-b border-[var(--t-border)]">
+            <span class="font-semibold text-[var(--t-c2)]">✅ ${escapeHtml(cur.dynamicTitle)}</span>
+            <button type="button" id="copy-synergy-btn" class="px-2.5 py-0.5 rounded border border-[var(--t-border)] hover:border-[var(--t-primary)] text-[var(--t-fg)]">复制探针</button>
+          </div>
+          <pre class="code-scroll p-3 overflow-x-auto font-mono leading-relaxed text-[var(--t-code)] m-0 flex-1"><code>${escapeHtml(cur.dynamicCode)}</code></pre>
+        </div>
+      `;
+
+      synergyTabs.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          activeSynergy = parseInt(b.dataset.idx, 10);
+          renderSynergy();
+        });
+      });
+
+      const copySynergyBtn = document.getElementById('copy-synergy-btn');
+      copySynergyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(cur.dynamicCode);
+          copySynergyBtn.textContent = '已复制 ✓';
+          setTimeout(() => { copySynergyBtn.textContent = '复制探针'; }, 1500);
+        } catch {
+          copySynergyBtn.textContent = '复制失败';
+        }
+      });
+    }
+    renderSynergy();
+
+    // =========================================================================
+    // 2. Interactive 3-Tier Memory Placement (Colab L4 vs MacBook Pro M5 32GB)
+    // =========================================================================
+    const TIER_DATA = {
+      colab: {
+        q3: {
+          tiers: [
+            { label: 'Tier 1 · L4 GPU 显存 (24 GB)', used: 17.5, cap: 24, color: 'var(--t-c1)', detail: '大部分 MoE 热层 + Attention/GDN LoRA 梯度与激活值' },
+            { label: 'Tier 2 · Colab 系统 RAM (~53 GB)', used: 22.0, cap: 53, color: 'var(--t-c2)', detail: '其余卸载层 + 20B Engram 缓存（无需频繁读盘，训练快）' },
+            { label: 'Tier 3 · Colab 磁盘缓存 (~110 GB)', used: 31.0, cap: 110, color: 'var(--t-c3)', detail: '存放 UD-Q3_K_XL 双分片 GGUF (19.4 + 11.5 GB)' },
+          ],
+          note: '<strong class="text-[var(--t-fg)]">Colab L4 训练结论（推荐）：</strong>L4 具备 24GB 原生 BF16 显存 + ~53GB 高 RAM，<code>offload_layers="auto"</code> 可把大部分层放进显存与内存，几乎不卡 SSD，且无 T4 FP16 的 NaN 跳过步问题。'
+        },
+        iq4: {
+          tiers: [
+            { label: 'Tier 1 · L4 GPU 显存 (24 GB)', used: 18.5, cap: 24, color: 'var(--t-c1)', detail: '热层 + LoRA 梯度与激活值（MAX_SEQ_LENGTH=2048）' },
+            { label: 'Tier 2 · Colab 系统 RAM (~53 GB)', used: 24.0, cap: 53, color: 'var(--t-c2)', detail: '卸载层 + Engram 表常驻系统内存' },
+            { label: 'Tier 3 · Colab 磁盘缓存 (~110 GB)', used: 32.0, cap: 110, color: 'var(--t-c3)', detail: '存放 UD-IQ4_XS 双分片 GGUF (20.5 + 11.5 GB)' },
+          ],
+          note: '<strong class="text-[var(--t-fg)]">Colab L4 训练结论（高精度备选）：</strong>与 UD-Q3_K_XL 训练体验接近，仅多占约 1.1 GB 空间；适合本地推理时愿意关闭部分后台应用的 32GB Mac 用户。'
+        },
+        q4: {
+          tiers: [
+            { label: 'Tier 1 · L4 GPU 显存 (24 GB)', used: 20.0, cap: 24, color: 'var(--t-warn)', detail: '显存较满，建议将 MAX_SEQ_LENGTH 控制在 1024~2048' },
+            { label: 'Tier 2 · Colab 系统 RAM (~53 GB)', used: 27.5, cap: 53, color: 'var(--t-c2)', detail: '更多冷层卸载至系统 RAM' },
+            { label: 'Tier 3 · Colab 磁盘缓存 (~110 GB)', used: 36.2, cap: 110, color: 'var(--t-c3)', detail: '存放 UD-Q4_K_XL 双分片 GGUF (24.7 + 11.5 GB)' },
+          ],
+          note: '<strong class="text-[var(--t-fg)]">Colab L4 训练结论：</strong>L4 依然能训动 UD-Q4_K_XL，但<strong>不建议用于 32GB MacBook Pro</strong>（请切到右侧「M5 32GB 推理态」查看本地内存压力）。'
+        }
+      },
+      m5: {
+        q3: {
+          tiers: [
+            { label: '统一内存 · macOS + Ghidra/IDE', used: 6.5, cap: 32, color: 'var(--t-muted)', detail: '静态反编译工具 / IDE 与系统常驻开销' },
+            { label: '统一内存 · Qwen4 骨架 + KV + LoRA', used: 20.2, cap: 32, color: 'var(--t-c2)', detail: '19.4 GB 骨架 + 0.8 GB KV/LoRA（总计 ~26.7 / 32 GB，不换页）' },
+            { label: 'NVMe SSD · 20B Engram (mmap)', used: 11.5, cap: 32, color: 'var(--t-c3)', detail: '-ot per_layer_token_embd=CPU 留在 SSD，每 Token 仅读 ~16 行' },
+          ],
+          note: '<strong class="text-[var(--t-ok)]">M5 32GB 动静结合最佳拍档：</strong>因为本地还要同时开反编译器/终端跑 Frida，把 11.5 GB Engram 放 SSD 后模型只占 ~20 GB，刚好给静态分析工具留出充足内存，还能跑出 <strong>~35–45 tok/s</strong>！'
+        },
+        iq4: {
+          tiers: [
+            { label: '统一内存 · macOS + Ghidra/IDE', used: 6.5, cap: 32, color: 'var(--t-muted)', detail: '同时开大型 Java 反编译器时内存会偏紧' },
+            { label: '统一内存 · Qwen4 骨架 + KV + LoRA', used: 21.5, cap: 32, color: 'var(--t-warn)', detail: '20.5 GB 骨架 + 1.0 GB KV/LoRA（总计 ~28.0 / 32 GB）' },
+            { label: 'NVMe SSD · 20B Engram (mmap)', used: 11.5, cap: 32, color: 'var(--t-c3)', detail: '留在 SSD 按需读取' },
+          ],
+          note: '<strong class="text-[var(--t-warn)]">M5 32GB 可用但略紧：</strong>若你在本机同时开 Ghidra（JVM 常占 4–6GB）+ Android 模拟器，建议优先用 <strong>UD-Q3_K_XL</strong> 防止 Swap。'
+        },
+        q4: {
+          tiers: [
+            { label: '统一内存 · macOS + Ghidra/IDE', used: 6.5, cap: 32, color: 'var(--t-muted)', detail: '系统与工具基础开销' },
+            { label: '统一内存 · Qwen4 骨架 + KV + LoRA', used: 26.0, cap: 32, color: 'var(--t-err)', detail: '24.7 GB 骨架 + KV（总计 >32 GB，触发 macOS Swap！）' },
+            { label: 'NVMe SSD · 20B Engram (mmap)', used: 11.5, cap: 32, color: 'var(--t-c3)', detail: '即使 Engram 放 SSD，骨架本身仍顶爆 32GB' },
+          ],
+          note: '<strong class="text-[var(--t-err)]">32GB Mac 不推荐：</strong>仅模型骨架已占 24.7 GB，再开反编译工具必然触发 Swap 掉速，该档位仅建议 48GB/64GB Mac 使用。'
+        }
+      }
+    };
+
+    let currentTierMode = 'colab';
+    const tierBtnColab = document.getElementById('tier-btn-colab');
+    const tierBtnM5 = document.getElementById('tier-btn-m5');
+    const tierQuant = document.getElementById('tier-quant');
+    const tierBars = document.getElementById('tier-bars');
+    const tierNote = document.getElementById('tier-note');
+
+    function renderTiers() {
+      const isColab = currentTierMode === 'colab';
+      tierBtnColab.className = isColab
+        ? 'px-2.5 py-1 rounded-md font-medium bg-[var(--t-primary)] text-[var(--t-primary-fg)]'
+        : 'px-2.5 py-1 rounded-md font-medium text-[var(--t-muted)]';
+      tierBtnM5.className = !isColab
+        ? 'px-2.5 py-1 rounded-md font-medium bg-[var(--t-primary)] text-[var(--t-primary-fg)]'
+        : 'px-2.5 py-1 rounded-md font-medium text-[var(--t-muted)]';
+
+      const cfg = TIER_DATA[currentTierMode][tierQuant.value];
+      tierBars.innerHTML = cfg.tiers.map(t => {
+        const pct = Math.min(100, (t.used / t.cap) * 100);
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-[var(--t-fg)]">${t.label}</span>
+              <span class="font-mono tabular-nums text-[var(--t-muted)]">${t.used.toFixed(1)} / ${t.cap} GB</span>
+            </div>
+            <div class="h-2.5 w-full rounded bg-[var(--t-bg)] border border-[var(--t-border)] overflow-hidden">
+              <div class="bar-anim h-full rounded" style="width:${pct}%; background:${t.color};"></div>
+            </div>
+            <div class="text-[var(--t-muted)]">${t.detail}</div>
+          </div>
+        `;
+      }).join('');
+      tierNote.innerHTML = cfg.note;
+    }
+
+    tierBtnColab.addEventListener('click', () => { currentTierMode = 'colab'; renderTiers(); });
+    tierBtnM5.addEventListener('click', () => { currentTierMode = 'm5'; renderTiers(); });
+    tierQuant.addEventListener('change', renderTiers);
+    renderTiers();
+
+    // =========================================================================
+    // 3. Step 0 - Step 7 (including Step 1.5) Hands-On Walkthrough
+    // =========================================================================
+    const STEPS = [
+      {
+        num: 'Step 0',
+        short: '环境与工具链',
+        title: 'Step 0 · 检查 Colab Pro L4 (24GB) + ELF 工具链与新版依赖',
+        env: 'Colab Pro L4',
+        principle: '同时确认两套基础设施：① GPU 侧满足 Unsloth GGUF Packed 直训（transformers>=5.18, gguf>=0.17.0，L4 原生 BF16）；② CPU 侧具备 node（L1 JS 语法校验）与 g++ / nm / readelf（正向编译 .so 提取 ELF 静态真值）。',
+        decision: 'Colab Ubuntu 镜像原生自带 g++ 和 binutils (nm/readelf/c++filt)，无需额外折腾交叉编译环境即可在 Notebook 内现场构建 ELF .so 真值实验。',
+        action: '切换 Colab 运行时为 L4 GPU，依次运行 Step 0 的 3 个单元格。',
+        expect: '看到 NVIDIA L4 | BF16: True、RAM ≥ 32 GB、磁盘 ≥ 60 GB，以及 Node、g++、nm 版本号全部正常打印。',
+        pitfall: '若 /content 剩余磁盘不足 45 GB，请重启干净实例再下载 31 GB 的双分片 GGUF。',
+        code: `!pip install -U unsloth unsloth_zoo "transformers>=5.18" "gguf>=0.17.0" tiktoken trl datasets openai huggingface_hub`
+      },
+      {
+        num: 'Step 1',
+        short: '三层验证器',
+        title: 'Step 1 · 运行 L1 + L2 + L3 动静结合确定性验证器',
+        env: 'Colab CPU + Node.js',
+        principle: '在原有的 L1（JS 语法）和 L2（Frida 17 废弃 API 拦截）基础上，新增 L3（.so 动静契约校验）：通过 required_patterns 与 forbidden_patterns 精确检验模型有没有把静态线索正确翻译成动态探针。',
+        decision: '为什么要专门设 forbidden_patterns？因为在 C++ .so 场景里，许多模型代码语法合法、也用了 Frida 17 API，却把 Demangled 函数名（如 "demo::Codec::encode"）传给 findExportByName，运行时必返 null——L3 能精准揪出这种隐蔽的 ABI 错误。',
+        action: '运行 Step 1 单元格完成三层自检。',
+        expect: '打印「L1(JS) + L2(Frida17) + L3(.so 动静契约) 三层验证器自检通过 ✓」。',
+        pitfall: '验证器在扫描正则前会自动剥离 <think> 块与 JS 注释，防止模型在注释里提到旧版 API 被误判。',
+        code: `r = verify_frida17_script(
+    model_output,
+    required_patterns=[r"Process\\.findModuleByName", r"_ZN4demo5Codec6encodeEPKhm", r"args\\[1\\]"],
+    forbidden_patterns=[(r"findExportByName\\s*\\(\\s*['\\"]demo::", "必须传 ELF Mangled 符号名")],
+)`
+      },
+      {
+        num: 'Step 1.5',
+        short: '正向编译 .so 实验',
+        title: 'Step 1.5 · 现场用 g++ -O2 编译 libdemo_codec.so 提取真实 ELF 线索',
+        env: 'Colab g++ / nm -D',
+        principle: '直观演示「正向编译造真值（Forward Compilation）」：用已知结构体偏移（+0x0 width, +0x4 height, +0x8 codecTag）与 C++ 成员函数的源码编译出真实 .so，自动抽取 nm -D 导出表与 Demangled 原型。',
+        decision: '为什么这是构建动静结合数据集的黄金方法？① 100% 合规，完全不碰第三方闭源软件，教师模型零拒答；② 源码里的 offsetof 和参数类型就是绝对正确的 Ground Truth，彻底杜绝教师模型猜错偏移污染训练集！',
+        action: '运行 Step 1.5 单元格，观察真实编译出的 .dynsym 符号名。',
+        expect: '打印出 _ZN4demo11PacketCodec11decodeFrameEPKhmPNS_9FrameMetaE 与对应的可读 C++ 原型。',
+        pitfall: '编译共享库记得加 -shared -fPIC，且对需要导出的类/函数加 visibility("default")，模拟真实生产 .so 的导出表形态。',
+        code: `subprocess.run(["g++", "-shared", "-fPIC", "-O2", "demo_codec.cpp", "-o", "libdemo_codec.so"], check=True)
+print(subprocess.check_output(["nm", "-D", "--defined-only", "libdemo_codec.so"], text=True))
+print(subprocess.check_output(["nm", "-D", "-C", "--defined-only", "libdemo_codec.so"], text=True))`
+      },
+      {
+        num: 'Step 2',
+        short: '动静种子与 GLM-5.4 蒸馏',
+        title: 'Step 2 · 13 条动静结合种子 + 8 道零泄漏 Golden Set + GLM Coding Plan (glm-5.4) 蒸馏',
+        env: 'GLM Coding Plan (glm-5.4) + Codex CLI',
+        principle: '把纯 Frida 17 迁移与 4 类 .so 静态→动态映射题（C++ Mangling/this、伪代码结构体偏移、PIE RVA、JNI 导出 ABI）融合进训练集，并严格隔离 8 道未见测试题（含 4 道 .so 动静结合专项题）。',
+        decision: '支持三模式切换：① dry_run 免 Key 秒跑闭环；② codex_jsonl 用智谱官方白名单工具 Codex CLI 接 GLM Coding Plan (Responses 端点 /api/v1) 自动正向编译 .so 并跑 frida17_verifier.py 造真值；③ teacher_api 在 Colab 走 /api/coding/paas/v4 (reasoning_effort="high" + 5 小时窗口断点续采)。',
+        action: '首轮保持 SYNTHESIS_MODE="dry_run" 运行 Step 2 两个单元格；正式放量切为 "codex_jsonl" 或 "teacher_api"。',
+        expect: '输出「通过 13 条 (含断点恢复 0 条) | 拒绝丢弃 0 条 | 总入库 14 条 -> .../so_frida17_distill_train.jsonl」。',
+        pitfall: 'Coding Plan 额度与通用按量池隔离，误调 /api/paas/v4 会报 Error 1113；且 glm-5.4 不可关闭思考（报 Error 1210），显式设 reasoning_effort="high" 防止默认 "max" 超出 2048 长度。',
+        code: `# GLM Coding Plan 专属端点 + reasoning_effort="high" + L1/L2/L3 三层拒绝采样 + JSONL 断点续采
+TEACHER_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"  # Codex CLI Responses 则用 /api/v1
+extra_body = {"reasoning_effort": "high"}  # 仅支持 "low" | "high" | "max"`
+      },
+      {
+        num: 'Step 3',
+        short: '加载 35B 测基线',
+        title: 'Step 3 · GGUF Packed 加载 Qwen4-35B-A3B (UD-Q3_K_XL) 测蒸馏前基线',
+        env: 'Colab Pro L4 (24GB)',
+        principle: '用 offload_layers="auto" 加载双分片 UD-Q3_K_XL（19.4GB 骨架 + 11.5GB Engram），在未微调状态下跑完 8 道 Golden Set，把基座在 Frida 17 与 .so ABI 映射上的原始短板量化记录下来。',
+        decision: '评测函数专门单独统计「.so 专项通过率」和「L3 动静契约率」，让你清楚看到模型到底是败在旧版 Frida 16 语法，还是败在 C++ Mangled 符号/结构体偏移理解。',
+        action: '运行 Step 3 单元格（首次下载 GGUF 约 2~4 分钟）。',
+        expect: '打印 8 道题逐题 PASS/FAIL 诊断与 baseline_metrics 汇总行。',
+        pitfall: '推理评测务必固定 do_sample=False，确保蒸馏前后对比完全可复现、不受随机采样抖动干扰。',
+        code: `model, tokenizer = FastLanguageModel.from_pretrained(
+    model_name="unsloth/Qwen4-35B-A3B-GGUF",
+    gguf_file="UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+    gguf_packed=True, offload_layers="auto", max_seq_length=2048,
+)`
+      },
+      {
+        num: 'Step 4',
+        short: '混合架构 LoRA 训练',
+        title: 'Step 4 · L4 原生 BF16 微调 Sparse Attention + Gated DeltaNet',
+        env: 'Colab Pro L4 (24GB)',
+        principle: '只对 10 层 Qwen Sparse Attention (q/k/v/o_proj) 与 30 层 Gated DeltaNet (in_proj_qkv/in_proj_z/out_proj) 注入 r=16 LoRA，冻结 256 个路由专家与 20B Engram。',
+        decision: '动静结合题目的 Prompt 含有伪代码和符号表，长度比单句问答更长，因此 MAX_SEQ_LENGTH 设为 2048，搭配 batch_size=1、gradient_accumulation_steps=4 在 L4 24GB 上既装得下完整推理链又不爆显存。',
+        action: '运行 Step 4 单元格，观察 Loss 下降与显存峰值。',
+        expect: '训练顺利完成，L4 峰值显存 < 22 GB / 24.0 GB，无 NaN 跳过步。',
+        pitfall: '切勿加入 gate_proj / up_proj / down_proj，否则会触发 256 个 MoE 专家挂载 LoRA 导致 OOM。',
+        code: `model = FastLanguageModel.get_peft_model(
+    model, r=16, lora_alpha=16, lora_dropout=0, bias="none",
+    target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "in_proj_qkv", "in_proj_z", "out_proj"],
+    use_gradient_checkpointing="unsloth",
+)`
+      },
+      {
+        num: 'Step 5',
+        short: '蒸馏后分项对比',
+        title: 'Step 5 · 复测 8 道 Golden Set（输出 L1 / L2 / L3 / .so 专项对比总表）',
+        env: 'Colab Pro L4 (24GB)',
+        principle: '在同一套 8 道留出题上复测微调后的模型，生成五维对比证据表：L1 语法、L2 Frida 17、L3 动静契约、.so 专项、以及 ID/OOD 综合分。',
+        decision: '多维拆分的意义在于「精准排错」：如果 L2 升到 100% 但 L3 偏低，说明 Frida 17 语法学会了但 C++ ABI/结构体偏移样本还不够，回 Step 1.5 多编译几组结构体样本补充即可。',
+        action: '运行 Step 5 单元格核对分项提升幅度。',
+        expect: '打印清晰对齐的 Before vs. After 对比总表。',
+        pitfall: '干跑模式（14 条样本）仅用于验证代码链路闭环；追求高 OOD 泛化分请开启 GLM Coding Plan + Codex CLI 扩充至 300–1,500 条样本。',
+        code: `distilled_metrics = evaluate_on_golden_set(model, tokenizer, label="蒸馏后 Qwen4-35B-A3B (+LoRA)")
+# 自动输出 L1语法 | L2 Frida17 | L3动静契约 | .so专项 | 综合(ID/OOD) 对照表`
+      },
+      {
+        num: 'Step 6',
+        short: '导出 30MB LoRA',
+        title: 'Step 6 · 零合并导出 Q8_0 LoRA GGUF（仅 ~20–50 MB）',
+        env: 'Colab Pro L4 → 下载到 Mac',
+        principle: '无需合并 113.7 GB 底座，直接把训练好的 Attention+GDN 低秩增量导出为 llama.cpp 原生支持的 Q8_0 LoRA GGUF 文件。',
+        decision: '你甚至可以按场景导出多个几十 MB 的专业插件（如 so-frida17-lora.gguf），在本地按需切换挂载。',
+        action: '运行 Step 6 单元格并将生成的 .gguf 适配器下载到 MacBook Pro M5。',
+        expect: '生成 ~20–50 MB 的 Q8_0 LoRA GGUF 文件。',
+        pitfall: '挂载时的底座量化档位（如 UD-Q3_K_XL）建议与训练时保持一致，效果最稳。',
+        code: `model.save_pretrained_gguf(
+    LORA_GGUF_DIR, tokenizer, save_method="lora", quantization_method="q8_0"
+)`
+      },
+      {
+        num: 'Step 7',
+        short: 'M5 本地 Codex 与验收',
+        title: 'Step 7 · MacBook Pro M5 (32GB) 本地部署、接入离线 Codex CLI 与 A/B 验收',
+        env: 'MacBook Pro M5 (32GB)',
+        principle: '通过 -ot per_layer_token_embd=CPU 把 11.5 GB Engram 留在 SSD，模型内存稳控在 ~20 GB，实现「Ghidra 静态工具 + 56.8B 本地专属模型 + 离线 Codex CLI」同机丝滑共存！',
+        decision: '给 llama-server 加上 --alias 与 --jinja 参数后，既能跑 eval_m5_local.py 做有无 --lora 的硬核 A/B 对比，又能原生暴露 /v1/responses 接口供 codex --oss --profile llama_cpp 直接调用！',
+        action: '在 Mac 终端启动 llama-server，先跑 eval_m5_local.py 验收，再用 codex --oss --profile llama_cpp 启动离线终端助手。',
+        expect: '内存无红黄压力、生成吞吐 ~35–45 tok/s，Codex CLI 自动加载仓库内 AGENTS.md 零成本离线生成合规 Frida 17 探针。',
+        pitfall: '2026 版 Codex CLI 仅支持 wire_api = "responses"，切勿写成旧版 wire_api = "chat"；同时保持 llama.cpp 为最新版（brew upgrade llama.cpp）。',
+        code: `llama-server \\
+  --model ./Qwen4-35B-A3B-GGUF/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf \\
+  --lora  ./qwen4_so_frida17_lora_gguf/Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf \\
+  --alias "qwen4-35b-a3b-so-frida17" --jinja \\
+  --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \\
+  --ctx-size 32768 --host 127.0.0.1 --port 8080 \\
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+
+python3 eval_m5_local.py --base-url http://127.0.0.1:8080/v1 --model qwen4-35b-a3b-so-frida17
+codex --oss --profile llama_cpp`
+      }
+    ];
+
+    let viewMode = 'single';
+    let activeStep = 0;
+
+    const btnSingle = document.getElementById('view-single');
+    const btnAll = document.getElementById('view-all');
+    const stepNav = document.getElementById('step-nav');
+    const stepContainer = document.getElementById('step-container');
+
+    function renderStepCard(s, idx) {
+      return `
+        <article class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-[var(--t-border)] bg-[var(--t-bg)]">
+            <h3 class="text-sm sm:text-base font-semibold">${escapeHtml(s.title)}</h3>
+            <span class="text-xs px-2.5 py-0.5 rounded-full bg-[var(--t-secondary)] text-[var(--t-secondary-fg)] font-medium">${escapeHtml(s.env)}</span>
+          </div>
+          <div class="p-4 sm:p-5 space-y-4 text-xs">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="p-3.5 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] space-y-1">
+                <div class="font-semibold text-[var(--t-fg)]">① 原理（这一步解决什么）</div>
+                <p class="text-[var(--t-muted)] leading-relaxed">${escapeHtml(s.principle)}</p>
+              </div>
+              <div class="p-3.5 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] space-y-1">
+                <div class="font-semibold text-[var(--t-fg)]">② 工程决策（为什么这样配）</div>
+                <p class="text-[var(--t-muted)] leading-relaxed">${escapeHtml(s.decision)}</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="p-3 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] space-y-1">
+                <div class="font-semibold text-[var(--t-primary)]">🎯 你的操作</div>
+                <p class="text-[var(--t-muted)] leading-relaxed">${escapeHtml(s.action)}</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] space-y-1">
+                <div class="font-semibold text-[var(--t-ok)]">👀 预期输出 &amp; 检查点</div>
+                <p class="text-[var(--t-muted)] leading-relaxed">${escapeHtml(s.expect)}</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] space-y-1">
+                <div class="font-semibold text-[var(--t-warn)]">⚠️ 常见踩坑</div>
+                <p class="text-[var(--t-muted)] leading-relaxed">${escapeHtml(s.pitfall)}</p>
+              </div>
+            </div>
+
+            <div class="rounded-lg border border-[var(--t-border)] bg-[var(--t-bg)] overflow-hidden">
+              <div class="flex items-center justify-between px-3.5 py-2 border-b border-[var(--t-border)]">
+                <span class="font-mono text-[var(--t-muted)]">${escapeHtml(s.num)} 核心命令 / 代码骨架</span>
+                <button type="button" data-copy="${idx}" class="copy-btn px-2.5 py-1 rounded border border-[var(--t-border)] hover:border-[var(--t-primary)] text-[var(--t-fg)] transition-colors">复制</button>
+              </div>
+              <pre class="code-scroll p-3.5 overflow-x-auto leading-relaxed font-mono text-[var(--t-code)] m-0"><code>${escapeHtml(s.code)}</code></pre>
+            </div>
+
+            ${viewMode === 'single' ? `
+              <div class="flex items-center justify-between pt-1">
+                <button type="button" id="prev-step" ${idx === 0 ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg border border-[var(--t-border)] ${idx === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:border-[var(--t-primary)]'}">← 上一步</button>
+                <span class="font-mono text-[var(--t-muted)]">${idx + 1} / ${STEPS.length}</span>
+                <button type="button" id="next-step" ${idx === STEPS.length - 1 ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg bg-[var(--t-primary)] text-[var(--t-primary-fg)] ${idx === STEPS.length - 1 ? 'opacity-40 cursor-not-allowed' : ''}">下一步 →</button>
+              </div>
+            ` : ''}
+          </div>
+        </article>
+      `;
+    }
+
+    function renderSteps() {
+      const isSingle = viewMode === 'single';
+      btnSingle.className = isSingle
+        ? 'px-3 py-1.5 rounded-md font-medium bg-[var(--t-primary)] text-[var(--t-primary-fg)]'
+        : 'px-3 py-1.5 rounded-md font-medium text-[var(--t-muted)]';
+      btnAll.className = !isSingle
+        ? 'px-3 py-1.5 rounded-md font-medium bg-[var(--t-primary)] text-[var(--t-primary-fg)]'
+        : 'px-3 py-1.5 rounded-md font-medium text-[var(--t-muted)]';
+
+      stepNav.classList.toggle('hidden', !isSingle);
+
+      if (isSingle) {
+        stepNav.innerHTML = STEPS.map((s, i) => `
+          <button type="button" data-step="${i}" class="px-3 py-1.5 rounded-lg border transition-colors ${i === activeStep
+            ? 'bg-[var(--t-primary)] text-[var(--t-primary-fg)] border-[var(--t-primary)] font-medium'
+            : 'bg-[var(--t-card)] text-[var(--t-muted)] border-[var(--t-border)] hover:text-[var(--t-fg)]'}">
+            <span class="font-mono">${s.num}</span> · ${s.short}
+          </button>
+        `).join('');
+
+        stepNav.querySelectorAll('button').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeStep = parseInt(btn.dataset.step, 10);
+            renderSteps();
+          });
+        });
+
+        stepContainer.innerHTML = renderStepCard(STEPS[activeStep], activeStep);
+        const prevBtn = document.getElementById('prev-step');
+        const nextBtn = document.getElementById('next-step');
+        if (prevBtn) prevBtn.addEventListener('click', () => { if (activeStep > 0) { activeStep -= 1; renderSteps(); } });
+        if (nextBtn) nextBtn.addEventListener('click', () => { if (activeStep < STEPS.length - 1) { activeStep += 1; renderSteps(); } });
+      } else {
+        stepContainer.innerHTML = STEPS.map((s, i) => renderStepCard(s, i)).join('');
+      }
+
+      stepContainer.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const i = parseInt(btn.dataset.copy, 10);
+          try {
+            await navigator.clipboard.writeText(STEPS[i].code);
+            btn.textContent = '已复制 ✓';
+            setTimeout(() => { btn.textContent = '复制'; }, 1500);
+          } catch {
+            btn.textContent = '复制失败';
+          }
+        });
+      });
+    }
+
+    btnSingle.addEventListener('click', () => { viewMode = 'single'; renderSteps(); });
+    btnAll.addEventListener('click', () => { viewMode = 'all'; renderSteps(); });
+    renderSteps();
+  </script>
+</body>
+</html>
