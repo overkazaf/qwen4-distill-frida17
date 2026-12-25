@@ -1,0 +1,233 @@
+<div align="center">
+
+# Qwen4-Distill-Frida17
+
+**面向 `.so` 静态契约分析与 Frida 17 动态只读探针的跨架构大模型蒸馏实战**
+
+*将 `GLM-5.4` (754B) 动静结合程序理解能力蒸馏至 `Qwen4-35B-A3B` (总参 56.8B / 激活 3B) · Colab Pro L4 (24GB) 直训 & MacBook Pro M5 (32GB) 本地部署*
+
+**[English](./README.md) | [简体中文](./README_CN.md)** · **[🌐 Live Documentation & Showcase](https://overkazaf.github.io/qwen4-distill-frida17/)**
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/overkazaf/qwen4-distill-frida17/blob/main/qwen4_distill_frida17_colab_l4.ipynb)
+[![Stars](https://img.shields.io/github/stars/overkazaf/qwen4-distill-frida17?style=flat-square&color=22d3ee)](https://github.com/overkazaf/qwen4-distill-frida17/stargazers)
+[![Live Docs](https://img.shields.io/badge/Docs-GitHub_Pages-22d3ee?style=flat-square&logo=github)](https://overkazaf.github.io/qwen4-distill-frida17/)
+[![Teacher](https://img.shields.io/badge/Teacher-GLM--5.4_(754B)-38bdf8?style=flat-square)](#端到端架构与蒸馏流水线)
+[![Student](https://img.shields.io/badge/Student-Qwen4--35B--A3B_(56.8B)-10b981?style=flat-square)](#5-个核心硬件与架构工程决策)
+[![Training](https://img.shields.io/badge/Colab_Pro-L4_24GB_GGUF_Packed-f59e0b?style=flat-square)](#notebook-全流程详解-step-07)
+[![Inference](https://img.shields.io/badge/MacBook_Pro-M5_32GB_(~35--45_tok%2Fs)-8b5cf6?style=flat-square)](#全链路复现指南)
+[![Verifier](https://img.shields.io/badge/Verifier-L1_%2B_L2_%2B_L3_确定性验收-14b8a6?style=flat-square)](#三层确定性验证器-l1--l2--l3)
+
+</div>
+
+---
+
+## 项目背景与核心痛点
+
+在真实的 C/C++ 与 Android 原生层（`.so` ELF 动态库）可观测性与调试工程中，未经专项蒸馏的通用代码模型普遍撞上两堵高墙：
+1. **Frida 17 破坏性 API 幻觉**：习惯性输出已在 Frida 17 彻底移除的 Frida 16 全局接口（如 `Module.findExportByName`、`Module.findBaseAddress`、`Memory.readUtf8String`、`Process.enumerateModulesSync`），运行时直接抛出 `TypeError`；或在独立 ESM Agent 中漏写 `import Java from "frida-java-bridge"`。
+2. **`.so` 静态线索 ↔ 动态探针 ABI 契约错位**：把 `c++filt` 还原后的 Demangled 函数原型（`demo::Codec::encode`）直接传给 `findExportByName`（而 `.dynsym` 只认原始 Itanium Mangled 符号 `_ZN4demo5Codec6encodeEPKhm`）；忘记非静态成员函数 `args[0]` 是隐式 `this` 指针、JNI 静态导出函数 `args[0]/args[1]` 是 `JNIEnv*/jobject`；结构体指针成员未先 `.readPointer()` 判空；或用 `setTimeout` 盲等延迟加载的 `dlopen` 模块而非 `Process.attachModuleObserver`。
+
+**`qwen4-distill-frida17`** 提供了一套在单张消费级云端显卡与轻薄本上 100% 可复现、零幻觉的跨架构蒸馏工程样板：
+- **云端教师与正向编译真值工厂**：利用 `g++ -shared -fPIC -O2` 正向编译自有/开源 C/C++ 源码生成真实 `.so`，由 `nm -D` / `readelf -Ws` / `c++filt` 提取 100% 零幻觉的符号与偏移真值；结合开源蒸馏友好的 **`GLM Coding Plan (glm-5.4, 754B)`** 与 Apache-2.0 开源 **`Codex CLI`** 合成推理链，并经由 **`frida17_verifier.py`（L1+L2+L3 三层验证器）** 实施严格拒绝采样。
+- **Colab Pro L4 (24GB) 直训范式**：针对真实总参数高达 **`56.8B`**（`35B` MoE 骨架 + `20B` Engram 记忆表 + `2B` MTP）的 **`Qwen4-35B-A3B`**，采用 **Unsloth GGUF Packed 直训**（`UD-Q3_K_XL`, `offload_layers="auto"`），仅向 **10 层 Sparse Attention + 30 层 Gated DeltaNet** 的 7 个投影模块挂载原生 BF16 LoRA（冻结全部 256 个路由专家与 20B Engram 表），零合并直接导出 **~20–50 MB 的 `Q8_0` LoRA GGUF**。
+- **MacBook Pro M5 (32GB) 离线极速推理**：云端与本地直接复用同一份 `UD-Q3_K_XL` 底座，通过 **`llama-server` (Metal)** 将 `19.4 GB` MoE 骨架常驻统一内存、`11.5 GB` 20B Engram 查找表通过 `mmap` 留在高速 NVMe SSD 按需读取（总内存仅占 **`~19–21 GB`**，每 Token 仅激活 3B 参数，实测 **`~35–45 tok/s`**），热插拔挂载 `--lora` 并无缝驱动本地离线 **`Codex CLI`**。
+
+---
+
+## 与主流微调框架方案对比（56.8B MoE + Engram 架构挑战）
+
+为什么常规稠密模型或 `bnb-4bit` 微调配方无法在 **Colab L4 (24GB) ∩ MacBook Pro M5 (32GB)** 硬件交集上跑通 `Qwen4-35B-A3B`：
+
+| 对比维度 | **本仓库方案 (`qwen4-distill-frida17`)** | 常规 `Unsloth` `bnb-4bit` 方案 | `LLaMA-Factory` 标准 QLoRA | `Axolotl` QLoRA / FSDP |
+| :--- | :--- | :--- | :--- | :--- |
+| **单卡 L4 (24GB) 训 56.8B (`35B MoE + 20B Engram`)** | ✅ **`UD-Q3_K_XL` GGUF Packed 直训（`offload_layers="auto"` L4+RAM+SSD 三级卸载）** | ❌ `bnb-4bit` 权重占 ~45.4 GB，24GB L4 瞬间 OOM | ❌ 单卡 24GB 必爆显存，需多卡 DeepSpeed ZeRO-3 | ❌ 56.8B 模型需多卡 A100/H100 集群 |
+| **混合 Gated DeltaNet + Sparse Attention LoRA** | ✅ **精准命中 7 个 Attn+GDN 投影层，冻结 256 专家与 20B Engram** | ⚠️ 默认套用 `gate/up/down_proj` 会挂满 256 专家爆显存 | ⚠️ 通用配置易误挂 MoE 专家或产生高额合并开销 | ⚠️ 需手工调试混合层正则并执行全量权重合并 |
+| **零合并轻量化导出** | ✅ **一键直出 ~30 MB `Q8_0` LoRA GGUF（全程不碰 113.7 GB BF16 底座）** | ❌ 合并权重需反量化回 113.7 GB BF16 | ❌ HF Adapter 合并转 GGUF 需 >120 GB 内存机器 | ❌ 需完整执行全量合并与二次量化流水线 |
+| **32GB MacBook Pro M5 本地运行** | ✅ **`llama-server` NVMe SSD `mmap` 卸载 Engram，内存仅 `~19–21 GB` (`~35–45 tok/s`)** | ⚠️ MLX 4-bit 将 10.7 GB Engram 常驻统一内存（占 `~29–34 GB` 触发交换） | 仅训练框架，不含 M5 Engram SSD 卸载部署 | 仅训练框架，不含端侧混合卸载方案 |
+| **云端训练 ↔ 本地推理底座复用** | ✅ **Colab 训练与 M5 本地共享同一份 `UD-Q3_K_XL` GGUF** | ❌ 训练用 `bnb-4bit`、部署需另下 GGUF/MLX 双份权重 | ❌ 训练用 HF Safetensors、部署需二次转换 | ❌ 训练用 HF Safetensors、部署需二次转换 |
+| **二进制安全契约确定性校验** | ✅ **内置 L1 (`node --check`) + L2 (Frida 17) + L3 (`.so` ABI/偏移) 三层验证门禁** | ❌ 仅计算通用 Token 交叉熵 Loss | ❌ 仅通用文本指标（BLEU/ROUGE） | ❌ 仅通用验证集 Loss |
+
+---
+
+## 端到端架构与蒸馏流水线
+
+```mermaid
+flowchart LR
+    subgraph Factory["1. 正向编译真值与教师工厂 (Step 1–2)"]
+        CPP["自有/开源 C/C++ 源码<br/>g++ -shared -fPIC -O2"] --> ELF["ELF 静态线索提取<br/>nm -D · readelf -Ws · c++filt<br/>100% 真实 ABI 与偏移真值"]
+        ELF --> GLM["云端教师: GLM-5.4 (754B)<br/>GLM Coding Plan + Codex CLI"]
+        GLM --> VER["三层确定性拒绝采样门禁<br/>L1: node --check 语法校验<br/>L2: Frida 17 零废弃调用<br/>L3: .so ABI / 偏移 / RVA 对齐"]
+    end
+
+    subgraph Colab["2. Colab Pro L4 24GB 微调 (Step 3–6)"]
+        GGUF["Qwen4-35B-A3B 底座<br/>UD-Q3_K_XL GGUF Packed<br/>offload_layers='auto'"] --> LORA["混合架构 BF16 LoRA (r=16)<br/>10 层 Sparse Attn + 30 层 GDN<br/>冻结 256 专家 & 20B Engram"]
+        LORA --> EXPORT["零合并热插拔导出<br/>~30 MB Q8_0 LoRA GGUF"]
+    end
+
+    subgraph Mac["3. MacBook Pro M5 32GB 部署 (Step 7)"]
+        RAM["统一内存 (~19–21 GB)<br/>19.4 GB MoE 骨架常驻<br/>仅激活 3B -> ~35–45 tok/s"]
+        SSD["高速 NVMe SSD (mmap 按需)<br/>11.5 GB 20B Engram 查找表<br/>per_layer_token_embd=CPU"]
+        SRV["llama-server (--jinja --lora)<br/>/v1/responses + eval_m5_local.py<br/>接入本地离线 Codex CLI"]
+        RAM & SSD --> SRV
+    end
+
+    VER -- "100% 过检 JSONL" --> GGUF
+    EXPORT -- "--lora 热挂载" --> SRV
+```
+
+---
+
+## 5 个核心硬件与架构工程决策
+
+| 序号 | 核心决策 | 硬件预算与架构推演（`Colab L4 24GB ∩ MacBook Pro M5 32GB`） |
+| :---: | :--- | :--- |
+| **①** | **`GLM-5.4` (754B) 合规教师 + 正向编译 `.so` 造真值** | `GLM-5.4`（106 层等效 Loop Transformer）极擅长底层 ABI 与指针偏移推演，且 `GLM-5.4 License` 明确允许合规模型蒸馏（绝不触碰 OpenAI 闭源模型条款红线）；配合自有源码 `g++ -O2` 正向编译提取真实 `.dynsym` 与结构体布局，从源头实现 100% 零幻觉。 |
+| **②** | **拆穿 `56.8B` 真实体积：Unsloth GGUF Packed 直训** | `Qwen4-35B-A3B` 实际总参数为 **56.8B**（`35B` MoE + **`20B` Engram 记忆表** + `2B` MTP），BF16 达 `113.7 GB`、常规 `bnb-4bit` 仍需 `45.4 GB`。通过 `gguf_packed=True, offload_layers="auto"` 将热层放 L4 显存、冷层与 Engram 自动分级卸载至 Colab ~53GB 内存与磁盘。 |
+| **③** | **锁定 `UD-Q3_K_XL` + `llama.cpp` SSD Engram 卸载** | MLX 4-bit (`~29–34 GB`) 会把 10.7 GB Engram 常驻统一内存，超出 32GB Mac 安全余量。`UD-Q3_K_XL` 拆分为 **`19.4 GB` 骨架**（常驻内存）+ **`11.5 GB` Engram**（经 `-ot per_layer_token_embd=CPU --load-mode mmap --lazy-mode on` 留驻 NVMe SSD 按需查表），M5 实测内存仅 **`~19–21 GB`**、吞吐达 **`~35–45 tok/s`**。 |
+| **④** | **混合主干精准挂载 7 个 Attention + GDN LoRA 层** | 40 层混合主干（10 层 Sparse Attention + 30 层 Gated DeltaNet）只挂 `q_proj, k_proj, v_proj, o_proj` 与 `in_proj_qkv, in_proj_z, out_proj`，彻底冻结 256 个路由专家与 20B Engram，显存稳控在 L4 24GB 内并支持零合并导出 **~30 MB `Q8_0` LoRA GGUF**。 |
+| **⑤** | **L1 + L2 + L3 三层确定性验证器 (`frida17_verifier.py`)** | 无论合成训练数据还是评测 8 道留出测试题，均须同时通过 JS 语法、Frida 17 规范与 `.so` 动静 ABI 契约三道硬性关卡。 |
+
+---
+
+## 三层确定性验证器 (`L1 + L2 + L3`)
+
+| 验证层 | 校验机制 | 精准拦截的工程高频错误 |
+| :--- | :--- | :--- |
+| **L1 · JS/ESM 语法** | 剥离 `<think>` 后调用 `node --check` 实测语法树 | 括号未闭合、ESM `import` 语法错误、代码块截断 |
+| **L2 · Frida 17 规范** | 13 条 Frida 16 废弃 API 正则拦截 + 独立 ESM 桥接包校验 | 拦截 `Module.findExportByName`、`Module.findBaseAddress`、`Memory.readUtf8String`、`Process.enumerateModulesSync` 等已移除接口；强制独立 Agent 显式声明 `import Java from "frida-java-bridge"` / `import ObjC from "frida-objc-bridge"` |
+| **L3 · `.so` 动静契约** | ELF 符号表、ABI 隐式参数槽位、结构体偏移与 PIE 生命周期校验 | 拦截向 `findExportByName` 误传 Demangled C++ 原型名；校验 C++ 成员函数 `args[0] = this` 及 JNI 静态导出 `args[0]=JNIEnv*, args[1]=jobject`；强制指针型结构体字段先 `.readPointer()` 并 `!p.isNull()`；禁止用 `setTimeout` 代替 `Process.attachModuleObserver` |
+
+本地 1 秒运行验证器自检：
+
+```bash
+python3 frida17_verifier.py
+# 输出: Self-test PASSED: L1(JS) + L2(Frida17) + L3(.so Static-Dynamic ABI) all verified ✓
+```
+
+---
+
+## Notebook 全流程详解 (`Step 0–7`)
+
+点击一键在 **Google Colab Pro (L4 GPU + High-RAM)** 中打开 [`qwen4_distill_frida17_colab_l4.ipynb`](./qwen4_distill_frida17_colab_l4.ipynb)：
+
+| 步骤 | 阶段名称 | 核心操作与预期产物 |
+| :--- | :--- | :--- |
+| **Step 0** | 环境与工具链预检 | 校验 `NVIDIA L4 (~22.5 GB VRAM, BF16: True)`、系统内存 ≥ 32 GB、磁盘 ≥ 45 GB 及 `node` / `g++` / `nm`，安装 `unsloth`、`transformers>=5.18`、`gguf>=0.17.0`、`trl`。 |
+| **Step 1** | 三层验证器闭环自检 | 现场验证旧版 Frida 16 脚本与 C++ Demangled 符号陷阱被精准拦截，合规动静结合脚本 100% 放行。 |
+| **Step 1.5** | 正向编译 `.so` 造真值体验 | 现场用 `g++ -shared -fPIC -O2` 编译 `libdemo_codec.so`，自动抽取 `.dynsym` Mangled 符号与 `FrameMeta` 结构体真实字节偏移。 |
+| **Step 2** | 种子集、零泄漏留出集与蒸馏采样 | 构建 13 条动静结合训练种子，严格物理隔离 **8 道 Golden Set 留出集**（4 道 ID + 4 道 OOD，含 4 道 `.so` ABI/偏移/PIE/JNI 专项题）。支持 `dry_run`（免 Key 干跑）、`codex_jsonl` 导入与 `teacher_api`（`GLM-5.4` 断点续采）。 |
+| **Step 3** | GGUF Packed 加载与蒸馏前基线 | 加载 `unsloth/Qwen4-35B-A3B-GGUF` (`UD-Q3_K_XL`) 并跑出未微调基座在 L1 / L2 / L3 / `.so` 专项上的基线得分。 |
+| **Step 4** | L4 原生 BF16 混合架构 LoRA 微调 | 对 7 个 Attention + Gated DeltaNet 投影模块执行 `r=16, lora_alpha=16` 微调（`adamw_8bit`, `lr=2e-4`, cosine 调度），峰值显存稳控于 24 GB 内。 |
+| **Step 5** | 蒸馏后 Golden Set A/B 复测 | 在完全未见过的 8 道留出集上复测并打印 **Before vs. After** 提升对比总表（含 ID、OOD 与 `.so` 专项通过率）。 |
+| **Step 6–7** | 零合并 `Q8_0` LoRA 导出与 M5 部署 | 调用 `save_pretrained_gguf(..., save_method="lora", quantization_method="q8_0")` 直接导出 **~20–50 MB LoRA GGUF**，下载至 MacBook Pro M5 热挂载运行。 |
+
+---
+
+## 全链路复现指南
+
+### 阶段一：用开源 `Codex CLI` + `GLM Coding Plan (glm-5.4)` 批量合成 `.so` 真值数据
+
+> **合规边界提示**：严禁抓取 OpenAI 闭源 GPT/Codex 模型输出训练第三方模型；但 **`Codex CLI` (`@openai/codex`)** 本身是 **Apache-2.0 开源终端 Agent 外壳**，且为智谱 **GLM Coding Plan 官方白名单工具**：
+
+```bash
+# 将开源 Codex CLI 指向智谱 GLM Coding Plan Responses 接口：
+#   国内端点: https://open.bigmodel.cn/api/v1  |  海外 Z.ai: https://api.z.ai/api/v1
+#   （亦可一键运行官方助手自动配置: npx @z_ai/coding-helper）
+# 在本仓库根目录启动 codex —— 自动读取 AGENTS.md 契约规范，
+# 自动编写自研 C/C++ 源码、g++ -O2 编译 .so、提取 nm -D 真值、调用 frida17_verifier.py 过检并落盘 JSONL：
+codex
+```
+
+### 阶段二：Google Colab Pro (L4 24GB) 微调并导出 ~30 MB LoRA GGUF
+
+在 Colab 中打开 [`qwen4_distill_frida17_colab_l4.ipynb`](./qwen4_distill_frida17_colab_l4.ipynb)，切换运行时至 **L4 GPU**，按需选择 `SYNTHESIS_MODE`（`"dry_run"` 免 Key 体验 / `"codex_jsonl"` / `"teacher_api"`），顺序执行至 Step 6 即可下载轻量的 `Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf`。
+
+### 阶段三：MacBook Pro M5 (32GB) 本地热挂载部署与 A/B 验收
+
+```bash
+# 1. 安装支持 Qwen4 与 SSD Engram Offload 的最新版 llama.cpp（Apple Silicon 默认开启 Metal 加速）
+brew install llama.cpp
+pip install -U huggingface_hub openai
+
+# 2. 下载与 Colab 训练同款的 UD-Q3_K_XL 底座 GGUF（仅需下载一次）
+hf download unsloth/Qwen4-35B-A3B-GGUF \
+  --include "UD-Q3_K_XL/*" \
+  --local-dir ./Qwen4-35B-A3B-GGUF
+
+# 3. 启动本地 llama-server（20B Engram 留驻 NVMe SSD + 热挂载 ~30MB LoRA + 开启 --jinja 暴露 Responses API）
+llama-server \
+  --model ./Qwen4-35B-A3B-GGUF/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf \
+  --lora  ./qwen4_so_frida17_lora_gguf/Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf \
+  --alias "qwen4-35b-a3b-so-frida17" \
+  --jinja \
+  --load-mode mmap \
+  --lazy-mode on \
+  -ot per_layer_token_embd=CPU \
+  --ctx-size 32768 \
+  --host 127.0.0.1 \
+  --port 8080 \
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+
+# 4. 运行 8 题 Golden Set 本地自动化评测（去掉上方 --lora 参数即可对比未微调基座分数！）
+python3 eval_m5_local.py \
+  --base-url http://127.0.0.1:8080/v1 \
+  --model qwen4-35b-a3b-so-frida17
+```
+
+### 阶段四：将蒸馏后的本地 M5 模型接入离线 `Codex CLI`
+
+```bash
+cat << 'EOF' >> ~/.codex/config.toml
+oss_provider = "llama_cpp"
+model_context_window = 32768
+
+[model_providers.llama_cpp]
+name = "llama.cpp (Local M5 Qwen4-35B-A3B)"
+base_url = "http://127.0.0.1:8080/v1"
+env_key = "LLAMA_CPP_API_KEY"
+wire_api = "responses"
+requires_openai_auth = false
+EOF
+
+cat << 'EOF' > ~/.codex/llama_cpp.config.toml
+model_provider = "llama_cpp"
+model = "qwen4-35b-a3b-so-frida17"
+EOF
+
+export LLAMA_CPP_API_KEY=sk-no-key-required
+codex --oss --profile llama_cpp
+```
+
+---
+
+## 合规与工程边界声明
+
+- **合规覆盖范围**：严格限定于基于**正向编译（`g++ -shared -fPIC -O2`）自有或宽松开源协议（MIT / Apache-2.0）C/C++ `.so` 动态库**的 ELF 导出符号解析、C++ `this` 指针与 JNI `JNIEnv*/jobject` ABI 槽位核验、伪代码结构体字节偏移只读验证、PIE 相对基址 RVA 性能剖析以及 Frida 16 → 17 API 升级迁移。
+- **明确排除红线**：不包含任何绕过模型安全护栏、第三方商业加固脱壳/内存 Dump、反调试/SSL Pinning/Root/DRM 绕过、二进制漏洞利用生成，或违反闭源模型服务条款抓取训练数据的内容。
+
+---
+
+## 项目目录结构
+
+```text
+qwen4-distill-frida17/
+├── qwen4_distill_frida17_colab_l4.ipynb  # 端到端 Colab Pro L4 (24GB) GGUF Packed 训练与 A/B 评测 Notebook
+├── frida17_verifier.py                   # 独立 L1 (node --check) + L2 (Frida 17) + L3 (.so 动静契约) 三层验证器
+├── eval_m5_local.py                      # MacBook Pro M5 本地 8 题 Golden Set（含 4 道 .so 专项）评测脚本
+├── AGENTS.md                             # 供 Codex CLI 自动加载的 .so ABI 契约、Frida 17 规范与验证循环指令
+├── architecture_guide.html               # 支持离线打印导出的深度架构图解与逐格操作手册
+└── docs/                                 # 中英双语 GitHub Pages 交互式安全 AI 研究展示站 (index.html)
+```
+
+---
+
+## 相关逆向工程与安全 AI 开源生态
+
+| 项目 | 领域 | 简介 |
+| :--- | :--- | :--- |
+| **[qwen4-distill-frida17](https://github.com/overkazaf/qwen4-distill-frida17)** | 安全 AI 模型蒸馏 | 将 `GLM-5.4` (754B) 的 `.so` 静态契约分析 + Frida 17 动态探针能力蒸馏至本地 `Qwen4-35B-A3B` |
+| **[D810G](https://github.com/overkazaf/D810G)** | 二进制反混淆 | 面向 Ghidra 11.x 与独立 CLI 的 OLLVM / Tigress / 96 规则 Z3 MBA / VM 综合反混淆框架 |
+| **[unpack](https://github.com/overkazaf/unpack)** | Android 脱壳与审计 | 30 家壳识别、Memory / Frida / eBPF 三引擎自动脱壳、10 步 DEX 修复与 Web Studio 工作台 |
+| **[cap](https://github.com/overkazaf/cap)** | 二进制能力画像 | 高速二进制行为能力识别与逆向分诊工具集 |
+| **[re-agent](https://github.com/overkazaf/re-agent)** | 自主逆向智能体 | AI 驱动的自动化逆向分析工作流智能体 |
+| **[Ponce4Ghidra](https://github.com/overkazaf/Ponce4Ghidra)** · **[Structor4Ghidra](https://github.com/overkazaf/Structor4Ghidra)** · **[VulnHunter4Ghidra](https://github.com/overkazaf/VulnHunter4Ghidra)** · **[FuzzGen4Ghidra](https://github.com/overkazaf/FuzzGen4Ghidra)** | `*4Ghidra` 插件矩阵 | 面向 Ghidra 的符号污点执行、自动化结构体恢复、漏洞狩猎与 Fuzz Harness 生成套件 |
