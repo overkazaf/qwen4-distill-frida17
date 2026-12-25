@@ -1,862 +1,1424 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark" data-lang="en"
-  data-title-en="Qwen4-Distill-Frida17 — GLM-5.4 (754B) → Qwen4-35B-A3B Binary &amp; Frida 17 Distillation"
-  data-title-zh="Qwen4-Distill-Frida17 — GLM-5.4 (754B) → Qwen4-35B-A3B (.so 静态契约 + Frida 17) 跨架构蒸馏实战">
+  data-title-en="qwen4-distill-frida17 — GLM-5.4 (754B) → Qwen4-35B-A3B (.so ABI + Frida 17) Distillation"
+  data-title-zh="qwen4-distill-frida17 — GLM-5.4 (754B) → Qwen4-35B-A3B (.so 静态契约 + Frida 17) 跨架构蒸馏实战">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Qwen4-Distill-Frida17 — GLM-5.4 (754B) → Qwen4-35B-A3B Binary &amp; Frida 17 Distillation</title>
-  <meta name="description" content="Distilling .so ELF Static Contract Analysis + Frida 17 Dynamic Read-Only Observability from GLM-5.4 (754B) into Qwen4-35B-A3B (56.8B / 3B active) on Colab Pro L4 (24GB) and MacBook Pro M5 (32GB).">
-  <meta property="og:title" content="Qwen4-Distill-Frida17 — AI + Binary Security Research Showcase">
-  <meta property="og:description" content="Unsloth GGUF Packed LoRA on Colab L4 24GB, L1+L2+L3 Deterministic Verifier, and ~40 tok/s NVMe SSD Engram Offload on MacBook Pro M5 32GB.">
+  <title>qwen4-distill-frida17 — GLM-5.4 (754B) → Qwen4-35B-A3B (.so ABI + Frida 17) Distillation</title>
+  <meta name="description" content="Distilling .so ELF Static Contract Analysis + Frida 17 Dynamic Read-Only Observability from GLM-5.4 (754B) into Qwen4-35B-A3B (56.8B / 3B active) on Colab Pro L4 (24GB) and MacBook Pro M5 (32GB, 42.8 tok/s).">
+  <meta property="og:title" content="qwen4-distill-frida17 — AI + Binary Security Research">
+  <meta property="og:description" content="GLM-5.4 (754B) -> frida17_verifier.py [L1+L2+L3 PASS] -> Unsloth GGUF Packed LoRA on Colab L4 24GB -> 42.8 tok/s NVMe SSD Engram Offload on MacBook Pro M5 32GB.">
   <meta property="og:type" content="website">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322d3ee' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2a4 4 0 0 1 4 4v2h2a2 2 0 0 1 2 2v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-8a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4z'/%3E%3Ccircle cx='9' cy='14' r='1.2'/%3E%3Ccircle cx='15' cy='14' r='1.2'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2350fa7b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 17 10 11 4 5'/%3E%3Cline x1='12' y1='19' x2='20' y2='19'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('pref-theme') || localStorage.getItem('q4-distill-theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+        var p = new URLSearchParams(window.location.search).get('lang');
+        var l = p || localStorage.getItem('pref-lang') || localStorage.getItem('q4-distill-lang');
+        if (!l) l = ((navigator.language || 'en').toLowerCase().indexOf('zh') === 0) ? 'zh' : 'en';
+        document.documentElement.setAttribute('data-lang', l === 'zh' ? 'zh' : 'en');
+      } catch (_) {}
+    })();
+  </script>
   <style>
-    :root, html[data-theme="dark"] {
-      --bg: #050a14;
-      --bg-elevated: #0b1324;
-      --bg-card: rgba(15, 23, 42, 0.76);
-      --bg-card-solid: #0f172a;
-      --bg-code: #070d1a;
-      --bg-nav: rgba(5, 10, 20, 0.85);
-      --bg-pill: rgba(30, 41, 59, 0.72);
-      --border: #1e293b;
-      --border-strong: #334155;
-      --text: #f1f5f9;
-      --text-dim: #94a3b8;
-      --text-muted: #64748b;
-      --cyan: #22d3ee;
-      --cyan-soft: rgba(34, 211, 238, 0.12);
-      --cyan-border: rgba(34, 211, 238, 0.34);
-      --emerald: #34d399;
-      --emerald-soft: rgba(52, 211, 153, 0.12);
-      --emerald-border: rgba(52, 211, 153, 0.34);
-      --amber: #fbbf24;
-      --amber-soft: rgba(251, 191, 36, 0.12);
-      --amber-border: rgba(251, 191, 36, 0.34);
-      --violet: #a78bfa;
-      --violet-soft: rgba(167, 139, 250, 0.12);
-      --violet-border: rgba(167, 139, 250, 0.34);
-      --rose: #fb7185;
-      --rose-soft: rgba(251, 113, 133, 0.12);
-      --rose-border: rgba(251, 113, 133, 0.34);
-      --shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
-      --svg-bg: #070e1d;
+    /* ══════════════════════════════════════════════════════════════════════
+       +5 // terminal theme — Canonical Unified Design System
+       Matches https://overkazaf.github.io/blogs/ 1:1
+       Phosphor-green (#50fa7b) on near-black (#0a0d10), CRT scanlines,
+       32px phosphor grid, monospace chrome, Paper Terminal light toggle.
+       ══════════════════════════════════════════════════════════════════════ */
+    :root {
+      --gap: 24px;
+      --content-gap: 40px;
+      --radius: 4px;
+      --nav-width: 1120px;
+      --main-width: 1040px;
+
+      --font-mono: "JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, "PingFang SC", "Noto Sans SC", monospace;
+      --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+
+      /* Light = "paper terminal" */
+      --theme: #f4f1e8;
+      --entry: #fbf9f3;
+      --primary: #1c2a22;
+      --secondary: #3d4a42;
+      --tertiary: rgba(0, 135, 68, 0.10);
+      --content: #2b332e;
+      --border: rgba(0, 110, 55, 0.22);
+      --code-bg: #ebe7da;
+      --code-block-bg: #10141a;
+
+      --accent: #00874a;
+      --accent-dim: rgba(0, 135, 74, 0.55);
+      --accent-glow: transparent;
+      --accent-cyan: #007a8a;
+      --accent-orange: #b35c00;
+      --accent-red: #c2253d;
+      --accent-green: #00874a;
+      --text-dim: #6b7570;
+      --surface-1: #efebdf;
+      --surface-2: #e6e1d2;
+      --scanline: transparent;
+      --grid: rgba(0, 110, 55, 0.05);
     }
-    html[data-theme="light"] {
-      --bg: #f8fafc;
-      --bg-elevated: #f1f5f9;
-      --bg-card: #ffffff;
-      --bg-card-solid: #ffffff;
-      --bg-code: #0f172a;
-      --bg-nav: rgba(248, 250, 252, 0.9);
-      --bg-pill: #e2e8f0;
-      --border: #cbd5e1;
-      --border-strong: #94a3b8;
-      --text: #0f172a;
-      --text-dim: #475569;
-      --text-muted: #64748b;
-      --cyan: #0891b2;
-      --cyan-soft: rgba(8, 145, 178, 0.1);
-      --cyan-border: rgba(8, 145, 178, 0.28);
-      --emerald: #059669;
-      --emerald-soft: rgba(5, 150, 105, 0.1);
-      --emerald-border: rgba(5, 150, 105, 0.28);
-      --amber: #d97706;
-      --amber-soft: rgba(217, 119, 6, 0.1);
-      --amber-border: rgba(217, 119, 6, 0.28);
-      --violet: #7c3aed;
-      --violet-soft: rgba(124, 58, 237, 0.1);
-      --violet-border: rgba(124, 58, 237, 0.28);
-      --rose: #e11d48;
-      --rose-soft: rgba(225, 29, 72, 0.1);
-      --rose-border: rgba(225, 29, 72, 0.28);
-      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
-      --svg-bg: #070e1d;
+
+    :root[data-theme="dark"],
+    html:not([data-theme="light"]) {
+      --theme: #0a0d10;
+      --entry: #0e1216;
+      --primary: #e6edf3;
+      --secondary: #a9b4be;
+      --tertiary: rgba(80, 250, 123, 0.08);
+      --content: #c5ced6;
+      --border: rgba(80, 250, 123, 0.16);
+      --code-bg: #12171c;
+      --code-block-bg: #0d1115;
+
+      --accent: #50fa7b;
+      --accent-dim: rgba(80, 250, 123, 0.50);
+      --accent-glow: rgba(80, 250, 123, 0.35);
+      --accent-cyan: #8be9fd;
+      --accent-orange: #ffb86c;
+      --accent-red: #ff5577;
+      --accent-green: #50fa7b;
+      --text-dim: #5d6b76;
+      --surface-1: #0f1418;
+      --surface-2: #151b21;
+      --scanline: rgba(255, 255, 255, 0.018);
+      --grid: rgba(80, 250, 123, 0.035);
     }
 
     html[data-lang="en"] .lang-zh { display: none !important; }
     html[data-lang="zh"] .lang-en { display: none !important; }
 
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 90px;
+    }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-      background:
-        radial-gradient(960px 440px at 14% -4%, rgba(34, 211, 238, 0.11), transparent 60%),
-        radial-gradient(880px 420px at 86% 0%, rgba(167, 139, 250, 0.10), transparent 60%),
-        var(--bg);
-      color: var(--text);
-      line-height: 1.62;
+      font-family: var(--font-body);
+      font-size: 15.5px;
+      line-height: 1.8;
+      letter-spacing: 0.01em;
+      color: var(--content);
+      background-color: var(--theme);
+      background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 32px 32px;
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
       min-height: 100vh;
     }
-    code, pre, .mono {
-      font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
-    }
-    a { color: var(--cyan); text-decoration: none; }
-    a:hover { text-decoration: underline; }
 
-    /* Top Nav */
-    .site-nav {
+    /* CRT scanline overlay */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9998;
+      background: repeating-linear-gradient(
+        to bottom,
+        var(--scanline) 0,
+        var(--scanline) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    ::selection {
+      background: var(--accent);
+      color: var(--theme);
+    }
+
+    :focus-visible {
+      outline: 1px dashed var(--accent);
+      outline-offset: 3px;
+    }
+
+    .mono, code, pre {
+      font-family: var(--font-mono);
+    }
+
+    #reading-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 0%;
+      height: 2px;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent-glow);
+      z-index: 9999;
+      transition: width 0.08s linear;
+    }
+
+    /* ====== STICKY TERMINAL HEADER ====== */
+    .p5-header {
       position: sticky;
       top: 0;
       z-index: 100;
-      background: var(--bg-nav);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: color-mix(in srgb, var(--theme) 88%, transparent);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
     }
-    .nav-inner {
-      max-width: 1200px;
+
+    .p5-nav {
+      max-width: var(--nav-width);
       margin: 0 auto;
-      padding: 0.72rem 1.4rem;
+      padding: 12px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.9rem;
+      gap: 16px;
       flex-wrap: wrap;
     }
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.55rem;
+
+    .p5-logo {
+      font-size: 16px;
       font-weight: 700;
-      color: var(--text);
-      text-decoration: none !important;
-    }
-    .brand-mark {
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
-      background: var(--cyan-soft);
-      border: 1px solid var(--cyan-border);
-      color: var(--cyan);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.82rem;
-    }
-    .brand-word span { color: var(--cyan); }
-    .brand-tag {
-      font-size: 0.7rem;
-      padding: 0.1rem 0.45rem;
-      border-radius: 999px;
-      background: var(--bg-pill);
-      border: 1px solid var(--border);
-      color: var(--text-dim);
-    }
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 0.2rem;
-      flex-wrap: wrap;
-    }
-    .nav-links a {
-      color: var(--text-dim);
-      font-size: 0.83rem;
-      font-weight: 500;
-      padding: 0.36rem 0.65rem;
-      border-radius: 7px;
+      color: var(--primary);
       text-decoration: none;
-      transition: all 0.15s ease;
-    }
-    .nav-links a:hover { color: var(--text); background: var(--bg-pill); }
-    .nav-controls { display: flex; align-items: center; gap: 0.45rem; }
-    .seg-toggle {
-      display: inline-flex;
-      background: var(--bg-pill);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 2px;
-    }
-    .seg-btn {
-      background: transparent;
-      border: 0;
-      color: var(--text-dim);
-      font-size: 0.75rem;
-      font-weight: 600;
-      padding: 0.24rem 0.55rem;
-      border-radius: 6px;
-      cursor: pointer;
-    }
-    .seg-btn.active {
-      background: var(--cyan-soft);
-      color: var(--cyan);
-    }
-    .icon-btn {
+      letter-spacing: -0.01em;
       display: inline-flex;
       align-items: center;
-      gap: 0.3rem;
-      background: var(--bg-pill);
-      border: 1px solid var(--border);
-      color: var(--text);
-      font-size: 0.78rem;
-      font-weight: 600;
-      padding: 0.32rem 0.68rem;
-      border-radius: 7px;
-      cursor: pointer;
-      text-decoration: none !important;
     }
-    .icon-btn:hover { border-color: var(--cyan); color: var(--cyan); }
 
-    /* Layout & Hero */
-    .container {
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 0 1.4rem;
+    .p5-logo::before {
+      content: "~/";
+      color: var(--accent);
     }
-    .hero {
-      padding: 3.6rem 0 2.4rem;
-      text-align: center;
+
+    .p5-logo::after {
+      content: "";
+      display: inline-block;
+      width: 0.55em;
+      height: 1.05em;
+      margin-left: 5px;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent-glow);
+      animation: p5-blink 1.1s steps(1) infinite;
     }
-    .hero-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.32rem 0.85rem;
-      border-radius: 999px;
-      background: var(--cyan-soft);
-      border: 1px solid var(--cyan-border);
-      color: var(--cyan);
-      font-size: 0.78rem;
-      font-weight: 600;
-      margin-bottom: 1.1rem;
+
+    @keyframes p5-blink {
+      50% { opacity: 0; }
     }
-    .pulse {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--emerald);
-      box-shadow: 0 0 10px var(--emerald);
-    }
-    .hero h1 {
-      font-size: clamp(2rem, 4.2vw, 3.1rem);
-      line-height: 1.15;
-      letter-spacing: -0.025em;
-      max-width: 960px;
-      margin: 0 auto 1rem;
-    }
-    .hero h1 span { color: var(--cyan); }
-    .hero-lead {
-      max-width: 860px;
-      margin: 0 auto 1.6rem;
-      color: var(--text-dim);
-      font-size: 1.04rem;
-    }
-    .btn-row {
+
+    .p5-menu {
       display: flex;
-      justify-content: center;
-      gap: 0.7rem;
+      align-items: center;
+      gap: 14px;
       flex-wrap: wrap;
-      margin-bottom: 2.2rem;
-    }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      padding: 0.62rem 1.15rem;
-      border-radius: 9px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      text-decoration: none !important;
-      border: 1px solid var(--border);
-      transition: transform 0.14s ease, border-color 0.14s ease;
-    }
-    .btn:hover { transform: translateY(-1px); }
-    .btn-primary {
-      background: linear-gradient(135deg, #22d3ee, #38bdf8);
-      color: #020617;
-      border-color: transparent;
-    }
-    .btn-secondary {
-      background: var(--violet-soft);
-      border-color: var(--violet-border);
-      color: var(--violet);
-    }
-    .btn-ghost {
-      background: var(--bg-card);
-      color: var(--text);
-    }
-    .btn-ghost:hover { border-color: var(--cyan); color: var(--cyan); }
-
-    /* Telemetry Strip */
-    .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 0.75rem;
-      margin-top: 0.5rem;
-    }
-    @media (max-width: 980px) { .metrics-grid { grid-template-columns: repeat(3, 1fr); } }
-    @media (max-width: 560px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
-    .metric-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 0.9rem 0.75rem;
-      text-align: center;
-    }
-    .metric-val {
-      font-family: "JetBrains Mono", ui-monospace, monospace;
-      font-size: 1.22rem;
-      font-weight: 700;
-      margin-bottom: 0.2rem;
-    }
-    .metric-lbl { font-size: 0.76rem; color: var(--text-dim); }
-    .c-cyan { color: var(--cyan); }
-    .c-emerald { color: var(--emerald); }
-    .c-amber { color: var(--amber); }
-    .c-violet { color: var(--violet); }
-    .c-rose { color: var(--rose); }
-
-    /* Compliance Banner */
-    .compliance-box {
-      margin: 1.5rem 0 0.5rem;
-      padding: 0.95rem 1.2rem;
-      border-radius: 10px;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-left: 3px solid var(--emerald);
-      font-size: 0.84rem;
-      color: var(--text-dim);
-      text-align: left;
-    }
-    .compliance-box strong { color: var(--text); }
-
-    /* Sections */
-    .section { padding: 2.8rem 0 1.2rem; }
-    .sec-tag {
-      font-size: 0.74rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--cyan);
-      margin-bottom: 0.35rem;
-    }
-    .section h2 {
-      font-size: clamp(1.45rem, 2.5vw, 1.95rem);
-      letter-spacing: -0.02em;
-      margin-bottom: 0.55rem;
-    }
-    .sec-desc {
-      color: var(--text-dim);
-      max-width: 860px;
-      font-size: 0.95rem;
-      margin-bottom: 1.4rem;
+      list-style: none;
     }
 
-    /* Diagram Card */
-    .diagram-card {
-      background: var(--svg-bg);
-      border: 1px solid var(--border-strong);
-      border-radius: 14px;
-      padding: 1.25rem;
-      overflow-x: auto;
-      box-shadow: var(--shadow);
-    }
-
-    /* Grids & Cards */
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.1rem; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
-    @media (max-width: 860px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
-
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.25rem;
-      box-shadow: var(--shadow);
-    }
-    .card-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.6rem;
-      margin-bottom: 0.65rem;
-    }
-    .card h3 { font-size: 1.05rem; }
-    .card p, .card li { font-size: 0.89rem; color: var(--text-dim); }
-    .card ul { padding-left: 1.15rem; margin-top: 0.55rem; }
-    .card li { margin-bottom: 0.35rem; }
-    .card code {
-      background: var(--bg-pill);
-      border: 1px solid var(--border);
-      color: var(--cyan);
-      padding: 0.08rem 0.34rem;
-      border-radius: 4px;
-      font-size: 0.84em;
-    }
-    .badge {
-      font-family: ui-monospace, monospace;
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 0.16rem 0.52rem;
-      border-radius: 999px;
+    .p5-menu a {
+      font-size: 13px;
+      color: var(--secondary);
+      text-decoration: none;
+      border-bottom: none;
+      transition: color 0.15s;
       white-space: nowrap;
     }
-    .b-cyan { background: var(--cyan-soft); border: 1px solid var(--cyan-border); color: var(--cyan); }
-    .b-emerald { background: var(--emerald-soft); border: 1px solid var(--emerald-border); color: var(--emerald); }
-    .b-amber { background: var(--amber-soft); border: 1px solid var(--amber-border); color: var(--amber); }
-    .b-violet { background: var(--violet-soft); border: 1px solid var(--violet-border); color: var(--violet); }
-    .b-rose { background: var(--rose-soft); border: 1px solid var(--rose-border); color: var(--rose); }
 
-    /* Hardware Memory Bars */
-    .mem-row { margin-top: 0.8rem; }
-    .mem-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.8rem;
-      margin-bottom: 0.25rem;
+    .p5-menu a::before {
+      content: "./";
       color: var(--text-dim);
     }
-    .mem-track {
-      height: 10px;
-      border-radius: 999px;
-      background: var(--bg-pill);
-      overflow: hidden;
-      border: 1px solid var(--border);
-    }
-    .mem-fill { height: 100%; border-radius: 999px; }
 
-    /* Tables */
-    .table-wrap {
-      width: 100%;
-      overflow-x: auto;
-      background: var(--bg-card);
+    .p5-menu a:hover,
+    .p5-menu a.active {
+      color: var(--accent);
+      background: transparent;
+    }
+
+    .p5-menu a.active::before,
+    .p5-menu a:hover::before {
+      content: "> ";
+      color: var(--accent);
+    }
+
+    .p5-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .p5-ctrl-btn {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 2px;
       border: 1px solid var(--border);
-      border-radius: 12px;
-      box-shadow: var(--shadow);
+      background: var(--entry);
+      color: var(--secondary);
+      text-decoration: none;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
     }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.87rem;
-      min-width: 720px;
+
+    .p5-ctrl-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--tertiary);
     }
-    th, td {
-      padding: 0.72rem 0.95rem;
-      text-align: left;
+
+    .p5-subbar {
+      border-bottom: 1px dashed var(--border);
+      background: var(--surface-1);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .p5-subbar-inner {
+      max-width: var(--nav-width);
+      margin: 0 auto;
+      padding: 6px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      color: var(--text-dim);
+    }
+
+    .p5-subbar-inner a {
+      color: var(--secondary);
+      text-decoration: none;
+      padding: 1px 6px;
+      border-radius: 2px;
+      border: 1px solid transparent;
+    }
+
+    .p5-subbar-inner a:hover,
+    .p5-subbar-inner a.current {
+      color: var(--accent);
+      border-color: var(--border);
+      background: var(--tertiary);
+    }
+
+    /* ====== MAIN CONTAINER ====== */
+    .p5-main {
+      max-width: var(--main-width);
+      margin: 0 auto;
+      padding: 36px 20px 64px;
+    }
+
+    /* ====== HERO TERMINAL WINDOW ====== */
+    .p5-terminal {
+      background: var(--entry);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2), 0 20px 60px rgba(0, 0, 0, 0.35), 0 0 40px var(--tertiary);
+      margin-bottom: 32px;
+    }
+
+    .p5-term-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      background: var(--surface-2);
       border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    .p5-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #ff5f56;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .p5-dot:nth-child(2) { background: #ffbd2e; }
+    .p5-dot:nth-child(3) { background: #27c93f; }
+
+    .p5-term-title {
+      flex: 1;
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .p5-term-status {
+      color: var(--accent);
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+
+    .p5-term-body {
+      padding: 22px 26px 20px;
+      font-family: var(--font-mono);
+      font-size: 13.2px;
+      line-height: 1.74;
+      color: var(--content);
+    }
+
+    .p5-line {
+      margin-bottom: 3px;
+      word-break: break-word;
+    }
+
+    .p5-prompt { color: var(--accent); font-weight: 700; }
+    .p5-path { color: var(--accent-cyan); }
+    .p5-cmd { color: var(--primary); }
+    .p5-out { color: var(--secondary); }
+    .p5-hl { color: var(--accent); font-weight: 700; text-shadow: 0 0 10px var(--accent-glow); }
+    .p5-warn { color: var(--accent-orange); }
+    .p5-err { color: var(--accent-red); }
+    .p5-dim { color: var(--text-dim); }
+
+    .p5-term-body h1 {
+      font-family: var(--font-mono);
+      font-size: clamp(21px, 3.2vw, 29px);
+      line-height: 1.32;
+      margin: 4px 0 8px;
+      color: var(--primary);
+      letter-spacing: -0.02em;
+    }
+
+    .p5-cursor {
+      display: inline-block;
+      width: 0.6em;
+      height: 1.1em;
+      vertical-align: -0.2em;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent-glow);
+      animation: p5-blink 1.1s steps(1) infinite;
+    }
+
+    .p5-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .p5-btn {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      padding: 6px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface-1);
+      color: var(--primary);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .p5-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--tertiary);
+    }
+
+    .p5-btn-primary {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--theme);
+      font-weight: 700;
+    }
+
+    .p5-btn-primary:hover {
+      background: transparent;
+      color: var(--accent);
+    }
+
+    /* ====== METRICS / TELEMETRY STRIP ====== */
+    .p5-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
+      gap: 12px;
+      margin: 24px 0 32px;
+    }
+
+    .p5-metric {
+      background: var(--entry);
+      border: 1px solid var(--border);
+      border-left: 2px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 12px 15px;
+      font-family: var(--font-mono);
+    }
+
+    .p5-metric-val {
+      font-size: 19.5px;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1.25;
+    }
+
+    .p5-metric-label {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      margin-top: 3px;
+    }
+
+    .p5-metric-label::before {
+      content: "// ";
+      color: var(--accent-dim);
+    }
+
+    /* ====== CONTENT TYPOGRAPHY & HEADINGS ====== */
+    .p5-section {
+      margin-top: 44px;
+    }
+
+    .p5-section h2 {
+      font-family: var(--font-mono);
+      font-size: 1.35em;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--border);
+      color: var(--primary);
+    }
+
+    .p5-section h2::before {
+      content: "## ";
+      color: var(--accent);
+      font-weight: 400;
+    }
+
+    .p5-meta {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-bottom: 6px;
+    }
+
+    .p5-meta::before {
+      content: "// ";
+      color: var(--accent-dim);
+    }
+
+    .p5-desc {
+      color: var(--secondary);
+      font-size: 14.8px;
+      max-width: 880px;
+      margin-bottom: 18px;
+      line-height: 1.78;
+    }
+
+    .p5-link {
+      color: var(--accent-cyan);
+      text-decoration: none;
+      border-bottom: 1px dashed currentColor;
+      transition: color 0.15s, background 0.15s;
+    }
+
+    .p5-link:hover {
+      color: var(--theme);
+      background: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .p5-list {
+      list-style: none;
+      padding-left: 0;
+      margin-top: 8px;
+    }
+
+    .p5-list li {
+      position: relative;
+      padding-left: 1.3em;
+      margin-bottom: 0.42em;
+      line-height: 1.72;
+      font-size: 13.6px;
+    }
+
+    .p5-list li::before {
+      content: "›";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    code:not(pre code) {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      padding: 1px 6px;
+      border-radius: 3px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--accent);
+    }
+
+    /* ====== GRIDS & ENTRY CARDS ($ PREFIX, ZERO BOUNCE) ====== */
+    .p5-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .p5-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .p5-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 920px) {
+      .p5-grid-2 { grid-template-columns: 1fr; }
+      .p5-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .p5-grid-4 { grid-template-columns: 1fr; }
+    }
+
+    .p5-entry {
+      background: var(--entry);
+      border: 1px solid var(--border);
+      border-left: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      transition: border-color 0.18s, background 0.18s;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-decoration: none;
+      color: var(--content);
+    }
+
+    .p5-entry:hover {
+      border-color: var(--accent-dim);
+      border-left-color: var(--accent);
+      background: color-mix(in srgb, var(--entry) 94%, var(--accent));
+    }
+
+    .p5-entry-head {
+      position: relative;
+      padding-left: 1.25em;
+      margin-bottom: 8px;
+      font-family: var(--font-mono);
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .p5-entry-head::before {
+      content: "$";
+      position: absolute;
+      left: 0;
+      top: 0;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .p5-entry-title {
+      font-size: 15.2px;
+      font-weight: 700;
+      color: var(--primary);
+      line-height: 1.4;
+    }
+
+    .p5-entry:hover .p5-entry-title {
+      color: var(--accent);
+    }
+
+    .p5-entry-body {
+      font-size: 13.8px;
+      color: var(--secondary);
+      line-height: 1.72;
+    }
+
+    .p5-entry-foot {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-dim);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Sharp Terminal Badges */
+    .p5-badge {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 2px;
+      border: 1px solid var(--border);
+      background: var(--tertiary);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .p5-badge-cyan { color: var(--accent-cyan); border-color: rgba(139, 233, 253, 0.32); background: rgba(139, 233, 253, 0.08); }
+    .p5-badge-amber { color: var(--accent-orange); border-color: rgba(255, 184, 108, 0.34); background: rgba(255, 184, 108, 0.09); }
+    .p5-badge-red { color: var(--accent-red); border-color: rgba(255, 85, 119, 0.34); background: rgba(255, 85, 119, 0.09); }
+
+    /* ====== INSIGHT CALLOUT ([启发时刻] / [INSIGHT]) ====== */
+    .p5-insight {
+      margin: 22px 0;
+      padding: 15px 18px 15px 20px;
+      background: var(--tertiary);
+      border: 1px solid var(--accent-dim);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius);
+    }
+
+    .p5-insight-amber {
+      background: rgba(255, 184, 108, 0.07);
+      border-color: rgba(255, 184, 108, 0.38);
+      border-left-color: var(--accent-orange);
+    }
+
+    .p5-insight-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-family: var(--font-mono);
+    }
+
+    .p5-insight-tag {
+      color: var(--accent);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .p5-insight-amber .p5-insight-tag {
+      color: var(--accent-orange);
+    }
+
+    .p5-insight-title {
+      color: var(--primary);
+      font-weight: 700;
+      font-family: var(--font-mono);
+      font-size: 14px;
+    }
+
+    /* ====== TERMINAL VRAM / MEMORY TELEMETRY BARS ====== */
+    .p5-vram-list {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .p5-vram-row {
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .p5-vram-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+      color: var(--secondary);
+    }
+
+    .p5-vram-track {
+      height: 11px;
+      border-radius: 2px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .p5-vram-fill {
+      height: 100%;
+      border-radius: 0;
+      background-image: repeating-linear-gradient(
+        90deg,
+        currentColor 0,
+        currentColor 6px,
+        transparent 6px,
+        transparent 8px
+      );
+    }
+    .p5-vram-fill.ok { color: var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
+    .p5-vram-fill.cyan { color: var(--accent-cyan); }
+    .p5-vram-fill.warn { color: var(--accent-orange); }
+    .p5-vram-fill.err { color: var(--accent-red); }
+
+    /* ====== INTERACTIVE 4-TAB CONTRACT EXPLORER ====== */
+    .p5-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .p5-tab-btn {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 6px 12px;
+      border-radius: 2px;
+      border: 1px solid var(--border);
+      background: var(--entry);
+      color: var(--secondary);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .p5-tab-btn::before {
+      content: "./";
+      color: var(--text-dim);
+    }
+
+    .p5-tab-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .p5-tab-btn.active {
+      border-color: var(--accent);
+      background: var(--tertiary);
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .p5-tab-btn.active::before {
+      content: "> ";
+      color: var(--accent);
+    }
+
+    .p5-contract-pane {
+      display: none;
+    }
+
+    .p5-contract-pane.active {
+      display: block;
+    }
+
+    /* ====== CODE WINDOWS ====== */
+    .p5-code {
+      margin: 12px 0;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: var(--code-block-bg);
+    }
+
+    .p5-code.p5-code-bad {
+      border-color: rgba(255, 85, 119, 0.40);
+    }
+
+    .p5-code.p5-code-good {
+      border-color: rgba(80, 250, 123, 0.45);
+    }
+
+    .p5-code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      background: #161b21;
+      border-bottom: 1px solid rgba(80, 250, 123, 0.14);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #8b98a5;
+    }
+
+    .p5-code-bad .p5-code-head {
+      border-bottom-color: rgba(255, 85, 119, 0.22);
+    }
+
+    .p5-code-head-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .p5-code-head-left .p5-dot {
+      width: 9px;
+      height: 9px;
+    }
+
+    .p5-code-lang {
+      margin-left: 5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .p5-copy {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 8px;
+      border-radius: 2px;
+      background: transparent;
+      color: #8b98a5;
+      border: 1px solid rgba(80, 250, 123, 0.24);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s;
+    }
+
+    .p5-copy:hover,
+    .p5-copy.copied {
+      color: #50fa7b;
+      border-color: #50fa7b;
+    }
+
+    .p5-code pre {
+      padding: 14px 16px;
+      font-family: var(--font-mono);
+      font-size: 12.6px;
+      line-height: 1.62;
+      color: #e6edf3;
+      overflow-x: auto;
+      margin: 0;
+    }
+
+    /* ====== TABLES ====== */
+    .p5-table-wrap {
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+
+    .p5-table {
+      width: 100%;
+      min-width: 720px;
+      border-collapse: separate;
+      border-spacing: 0;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: var(--entry);
+    }
+
+    .p5-table th {
+      font-family: var(--font-mono);
+      background: var(--tertiary);
+      font-weight: 700;
+      padding: 10px 14px;
+      text-align: left;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .p5-table td {
+      padding: 9px 14px;
+      border-top: 1px solid var(--border);
+      font-size: 13.5px;
+      color: var(--content);
       vertical-align: top;
     }
-    th {
-      background: var(--bg-elevated);
-      color: var(--text);
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    td { color: var(--text-dim); }
-    tr:last-child td { border-bottom: 0; }
-    td.ok { color: var(--emerald); font-weight: 600; }
-    td.hl { color: var(--cyan); font-weight: 600; }
 
-    /* Interactive Contract Tabs */
-    .tab-bar {
+    .p5-table tbody tr:first-child td {
+      border-top: none;
+    }
+
+    .p5-table tbody tr:hover td {
+      background: var(--tertiary);
+    }
+
+    .p5-table td.ok { color: var(--accent); font-weight: 700; font-family: var(--font-mono); }
+    .p5-table td.hl { color: var(--accent-cyan); font-weight: 700; font-family: var(--font-mono); }
+    .p5-table td.bad { color: var(--accent-red); }
+
+    /* ====== TAGS (#topic) ====== */
+    .p5-tags {
       display: flex;
-      gap: 0.5rem;
       flex-wrap: wrap;
-      margin-bottom: 1rem;
+      gap: 6px;
+      margin-top: 12px;
     }
-    .tab-btn {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      color: var(--text-dim);
-      font-size: 0.82rem;
-      font-weight: 600;
-      padding: 0.48rem 0.88rem;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .tab-btn:hover { color: var(--text); border-color: var(--border-strong); }
-    .tab-btn.active {
-      background: var(--cyan-soft);
-      border-color: var(--cyan-border);
-      color: var(--cyan);
-    }
-    .contract-panel { display: none; }
-    .contract-panel.active { display: block; }
 
-    /* Code Blocks */
-    .code-box {
-      position: relative;
-      background: var(--bg-code);
+    .p5-tag {
+      font-family: var(--font-mono);
+      background: transparent;
       border: 1px solid var(--border);
-      border-radius: 10px;
-      margin-top: 0.55rem;
-      overflow: hidden;
+      border-radius: 2px;
+      padding: 2px 8px;
+      font-size: 11.5px;
+      color: var(--secondary);
+      text-decoration: none;
+      transition: all 0.15s;
     }
-    .code-box.bad { border-color: var(--rose-border); }
-    .code-box.good { border-color: var(--emerald-border); }
-    .code-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.45rem 0.85rem;
-      background: rgba(15, 23, 42, 0.9);
-      border-bottom: 1px solid #1e293b;
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: #cbd5e1;
+
+    .p5-tag::before {
+      content: "#";
+      color: var(--accent);
+      margin-right: 1px;
     }
-    .code-box pre {
-      padding: 0.9rem 1rem;
+
+    .p5-tag:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--theme);
+    }
+
+    .p5-tag:hover::before {
+      color: var(--theme);
+    }
+
+    /* ====== DIAGRAM / SVG FRAME ====== */
+    .p5-diagram {
+      background: #0a0d10;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin: 18px 0;
       overflow-x: auto;
-      color: #e2e8f0;
-      font-size: 0.81rem;
-      line-height: 1.58;
     }
-    .copy-btn {
-      background: rgba(30, 41, 59, 0.9);
-      border: 1px solid #334155;
-      color: #cbd5e1;
-      font-size: 0.71rem;
-      font-weight: 600;
-      padding: 0.18rem 0.52rem;
-      border-radius: 5px;
-      cursor: pointer;
-    }
-    .copy-btn:hover { border-color: #22d3ee; color: #22d3ee; }
 
-    /* Step Timeline */
-    .steps-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 0.85rem;
+    .p5-diagram svg text {
+      font-family: var(--font-mono);
     }
-    @media (max-width: 960px) { .steps-grid { grid-template-columns: repeat(2, 1fr); } }
-    @media (max-width: 540px) { .steps-grid { grid-template-columns: 1fr; } }
-    .step-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 1rem;
+
+    /* ====== [EOF] FOOTER & FLOATING [^] TOP ====== */
+    .p5-footer {
+      max-width: var(--main-width);
+      margin: 40px auto 0;
+      padding: 24px 20px 44px;
+      border-top: 1px dashed var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-dim);
+      text-align: center;
+      line-height: 1.9;
     }
-    .step-num {
-      font-family: ui-monospace, monospace;
-      font-size: 0.73rem;
+
+    .p5-footer::before {
+      content: "[EOF]";
+      display: block;
+      margin-bottom: 6px;
+      color: var(--accent-dim);
+      letter-spacing: 0.12em;
       font-weight: 700;
-      color: var(--cyan);
-      margin-bottom: 0.3rem;
     }
-    .step-card h4 { font-size: 0.94rem; margin-bottom: 0.35rem; }
-    .step-card p { font-size: 0.82rem; color: var(--text-dim); }
 
-    /* Ecosystem Links */
-    .eco-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 0.85rem;
+    .p5-footer a {
+      color: var(--secondary);
+      text-decoration: none;
+      border-bottom: 1px dashed var(--border);
     }
-    @media (max-width: 860px) { .eco-grid { grid-template-columns: 1fr; } }
-    .eco-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.95rem 1.1rem;
-      background: var(--bg-card);
+
+    .p5-footer a:hover {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    #back-to-top {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      padding: 6px 10px;
+      border-radius: var(--radius);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      text-decoration: none !important;
-      transition: border-color 0.15s ease;
+      background: var(--entry);
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity 0.2s, transform 0.2s, background 0.2s, color 0.2s;
+      z-index: 999;
     }
-    .eco-item:hover { border-color: var(--cyan); }
-    .eco-title { font-weight: 700; color: var(--text); font-size: 0.94rem; }
-    .eco-sub { font-size: 0.8rem; color: var(--text-dim); margin-top: 0.15rem; }
 
-    /* Footer */
-    .site-footer {
-      margin-top: 3.2rem;
-      border-top: 1px solid var(--border);
-      background: var(--bg-elevated);
-      padding: 1.6rem 1.4rem;
-      font-size: 0.83rem;
-      color: var(--text-muted);
+    #back-to-top.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: none;
     }
-    .footer-inner {
-      max-width: 1180px;
-      margin: 0 auto;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 0.8rem;
+
+    #back-to-top:hover {
+      background: var(--accent);
+      color: var(--theme);
+    }
+
+    @media (max-width: 640px) {
+      .p5-term-body { padding: 16px; font-size: 12.3px; }
+      .p5-nav { padding: 10px 14px; }
+      .p5-main { padding: 24px 14px 48px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .p5-logo::after, .p5-cursor { animation: none; }
+      html { scroll-behavior: auto; }
     }
   </style>
 </head>
 <body>
-  <header class="site-nav">
-    <div class="nav-inner">
-      <a class="brand" href="#top">
-        <span class="brand-mark mono">Q4</span>
-        <span class="brand-word mono">qwen4-distill-<span>frida17</span></span>
-        <span class="brand-tag mono">754B &rarr; 56.8B</span>
-      </a>
-      <nav class="nav-links" aria-label="Sections">
-        <a href="#pipeline"><span class="lang-en">Pipeline</span><span class="lang-zh">蒸馏架构</span></a>
-        <a href="#hardware"><span class="lang-en">L4 &amp; M5 Hardware</span><span class="lang-zh">L4 与 M5 硬件</span></a>
-        <a href="#contracts"><span class="lang-en">Frida 17 Contracts</span><span class="lang-zh">动静契约对比</span></a>
-        <a href="#benchmark"><span class="lang-en">Benchmark</span><span class="lang-zh">框架对标</span></a>
-        <a href="#quickstart"><span class="lang-en">Quickstart</span><span class="lang-zh">复现命令</span></a>
-      </nav>
-      <div class="nav-controls">
-        <div class="seg-toggle" role="group" aria-label="Language">
-          <button type="button" class="seg-btn active" data-set-lang="en">EN</button>
-          <button type="button" class="seg-btn" data-set-lang="zh">中文</button>
-        </div>
-        <button type="button" class="icon-btn" id="themeBtn" aria-label="Toggle theme">☀ Light</button>
-        <a class="icon-btn" href="https://github.com/overkazaf/qwen4-distill-frida17" target="_blank" rel="noopener">GitHub ★</a>
+  <div id="reading-progress"></div>
+
+  <header class="p5-header">
+    <nav class="p5-nav" aria-label="Primary terminal navigation">
+      <a class="p5-logo" href="#top">qwen4-distill-frida17</a>
+
+      <div class="p5-menu">
+        <a href="#pipeline" class="active"><span class="lang-en">pipeline</span><span class="lang-zh">蒸馏架构</span></a>
+        <a href="#hardware"><span class="lang-en">l4-m5-vram</span><span class="lang-zh">L4与M5显存</span></a>
+        <a href="#contracts"><span class="lang-en">frida17-contracts</span><span class="lang-zh">动静契约对比</span></a>
+        <a href="#benchmark"><span class="lang-en">benchmark</span><span class="lang-zh">微调栈对标</span></a>
+        <a href="#quickstart"><span class="lang-en">step0-7-cli</span><span class="lang-zh">Step0-7复现</span></a>
+      </div>
+
+      <div class="p5-controls">
+        <button type="button" class="p5-ctrl-btn" data-action="toggle-lang" aria-label="Switch language">[中文]</button>
+        <button type="button" class="p5-ctrl-btn" data-action="toggle-theme" aria-label="Toggle theme">[paper]</button>
+        <a class="p5-ctrl-btn" href="https://github.com/overkazaf/qwen4-distill-frida17" target="_blank" rel="noopener">[github]</a>
+      </div>
+    </nav>
+
+    <div class="p5-subbar" aria-label="Security Research Ecosystem">
+      <div class="p5-subbar-inner">
+        <span>// ecosystem:</span>
+        <a href="https://overkazaf.github.io/qwen4-distill-frida17/" class="current">~/qwen4-distill-frida17</a>
+        <a href="https://overkazaf.github.io/D810G/">~/D810G</a>
+        <a href="https://overkazaf.github.io/unpack/">~/unpack</a>
+        <a href="https://overkazaf.github.io/Ponce4Ghidra/">Ponce4Ghidra</a>
+        <span class="p5-dim">|</span>
+        <a href="https://overkazaf.github.io/overkazaf/">~/arsenal</a>
+        <a href="https://overkazaf.github.io/blogs/">~/blogs</a>
       </div>
     </div>
   </header>
 
-  <main class="container" id="top">
-    <!-- Hero -->
-    <section class="hero">
-      <div class="hero-pill">
-        <span class="pulse"></span>
-        <span class="lang-en">AI + Binary Security Research · GLM-5.4 (754B) &rarr; Qwen4-35B-A3B · L1+L2+L3 Verified</span>
-        <span class="lang-zh">安全 AI 与动静结合二进制研究 · GLM-5.4 (754B) &rarr; Qwen4-35B-A3B · 三层确定性验证</span>
+  <main class="p5-main" id="top">
+    <!-- Hero Terminal Window -->
+    <section class="p5-terminal" aria-label="Distillation Terminal Trace">
+      <div class="p5-term-bar">
+        <span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span>
+        <span class="p5-term-title">+5@research: ~/qwen4-distill-frida17 — zsh (GLM-5.4 754B → Qwen4-35B-A3B)</span>
+        <span class="p5-term-status">[L1+L2+L3 PASS · 42.8 tok/s M5]</span>
       </div>
-      <h1>
-        <span class="lang-en">Distilling <span>.so Static Contracts</span> + <span>Frida 17</span> Dynamic Observability</span>
-        <span class="lang-zh">将 <span>.so 静态契约分析</span> + <span>Frida 17 动态探针</span>蒸馏至本地 M5</span>
-      </h1>
-      <p class="hero-lead lang-en">
-        Forward-compile real C/C++ ELF <code>.so</code> binaries for 100% zero-hallucination ABI ground truth, synthesize traces with <strong>GLM-5.4 (754B)</strong> + <strong>Codex CLI</strong> under a 3-layer deterministic verifier, train <strong>Qwen4-35B-A3B (56.8B)</strong> via Unsloth GGUF Packed LoRA on a single <strong>Colab Pro L4 (24GB)</strong>, and hot-mount a <strong>~30 MB LoRA</strong> on <strong>MacBook Pro M5 (32GB)</strong> at <strong>~35–45 tok/s</strong>.
-      </p>
-      <p class="hero-lead lang-zh">
-        通过正向编译自有 C/C++ <code>.so</code> 提取 100% 零幻觉 ELF 符号与偏移真值，由开源 <strong>GLM-5.4 (754B)</strong> + <strong>Codex CLI</strong> 配合三层确定性验证器合成推理链，在单卡 <strong>Colab Pro L4 (24GB)</strong> 上以 Unsloth GGUF Packed 直训 <strong>Qwen4-35B-A3B (56.8B)</strong>，零合并导出 <strong>~30 MB LoRA GGUF</strong>，在 <strong>MacBook Pro M5 (32GB)</strong> 本地热挂载达成 <strong>~35–45 tok/s</strong> 离线运行。
-      </p>
+      <div class="p5-term-body">
+        <div class="p5-line"><span class="p5-prompt">+5@research</span>:<span class="p5-path">~/qwen4-distill-frida17</span>$ <span class="p5-cmd">g++ -shared -fPIC -O2 src/libdemo_codec.cpp -o libdemo_codec.so &amp;&amp; python3 frida17_verifier.py</span></div>
+        <h1>
+          <span class="lang-en">Distilling .so Static ABI Contracts + Frida 17 Dynamic Observability</span>
+          <span class="lang-zh">将 .so 静态契约分析 + Frida 17 动态只读探针从 GLM-5.4 蒸馏至本地 M5</span>
+        </h1>
+        <div class="p5-line p5-out"><span class="p5-hl">[elf-truth]</span> nm -D · readelf -Ws · c++filt -&gt; 100% zero-hallucination <code>.dynsym</code> mangled symbols, JNI slots &amp; struct offsets</div>
+        <div class="p5-line p5-out"><span class="p5-hl">[teacher]</span>   <span class="p5-path">GLM-5.4 (754B / 106-layer)</span> + Codex CLI -&gt; <span class="p5-warn">frida17_verifier.py</span> <span class="p5-hl">[L1 node ESM + L2 Frida17 API + L3 .so ABI PASS]</span></div>
 
-      <div class="btn-row">
-        <a class="btn btn-primary" href="https://colab.research.google.com/github/overkazaf/qwen4-distill-frida17/blob/main/qwen4_distill_frida17_colab_l4.ipynb" target="_blank" rel="noopener">
-          <span>&#9654;</span>
-          <span class="lang-en">Open Colab Pro L4 Notebook</span>
-          <span class="lang-zh">在 Colab L4 中打开实战 Notebook</span>
-        </a>
-        <a class="btn btn-secondary" href="#contracts">
-          <span class="lang-en">Explore .so + Frida 17 Contracts</span>
-          <span class="lang-zh">查看 .so + Frida 17 动静契约实例</span>
-        </a>
-        <a class="btn btn-ghost" href="#quickstart">
-          <span class="lang-en">M5 Local Reproduction CLI</span>
-          <span class="lang-zh">M5 本地部署与验收命令</span>
-        </a>
-        <a class="btn btn-ghost" href="https://github.com/overkazaf/qwen4-distill-frida17" target="_blank" rel="noopener">
-          <span class="lang-en">View Source &amp; Verifier</span>
-          <span class="lang-zh">访问 GitHub 仓库源码</span>
-        </a>
-      </div>
+        <div class="p5-line" style="margin-top:9px;"><span class="p5-prompt">+5@research</span>:<span class="p5-path">~/qwen4-distill-frida17</span>$ <span class="p5-cmd">python3 eval_m5_local.py --base-url http://127.0.0.1:8080/v1 --model qwen4-35b-a3b-so-frida17</span></div>
+        <div class="p5-line p5-out"><span class="p5-hl">[colab-l4]</span>  Qwen4-35B-A3B (56.8B total / 3B active) · <code>UD-Q3_K_XL</code> gguf_packed · 7 Attn+GDN BF16 LoRA (&lt;22.4 / 24GB VRAM)</div>
+        <div class="p5-line p5-out"><span class="p5-hl">[export]</span>    zero-merge <code>save_method="lora"</code> -&gt; <span class="p5-path">~30 MB Q8_0 LoRA GGUF</span> (shares exact base GGUF across cloud &amp; laptop)</div>
+        <div class="p5-line"><span class="p5-hl">[apple-m5]</span>  MacBook Pro M5 32GB (19.8 GB RAM + 11.5 GB 20B-Engram NVMe mmap) -&gt; <span class="p5-hl">42.8 tok/s · 8/8 Golden Set PASS</span> <span class="p5-cursor"></span></div>
 
-      <div class="metrics-grid">
-        <div class="metric-card">
-          <div class="metric-val c-cyan">754B &rarr; 56.8B</div>
-          <div class="metric-lbl"><span class="lang-en">GLM-5.4 &rarr; Qwen4-35B-A3B</span><span class="lang-zh">跨架构开源双模蒸馏</span></div>
+        <div class="p5-tags">
+          <span class="p5-tag">glm-5.4-754b</span>
+          <span class="p5-tag">qwen4-35b-a3b-56.8b</span>
+          <span class="p5-tag">frida-17-esm</span>
+          <span class="p5-tag">elf-dynsym-abi</span>
+          <span class="p5-tag">colab-l4-24gb</span>
+          <span class="p5-tag">m5-32gb-42.8tok/s</span>
+          <span class="p5-tag">l1-l2-l3-verifier</span>
         </div>
-        <div class="metric-card">
-          <div class="metric-val c-amber">24 GB L4</div>
-          <div class="metric-lbl"><span class="lang-en">GGUF Packed BF16 LoRA</span><span class="lang-zh">单卡 L4 直训不爆显存</span></div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-val c-violet">~30 MB</div>
-          <div class="metric-lbl"><span class="lang-en">Zero-Merge Q8_0 LoRA GGUF</span><span class="lang-zh">零合并热插拔 LoRA 产物</span></div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-val c-emerald">~19–21 GB</div>
-          <div class="metric-lbl"><span class="lang-en">M5 RAM (11.5GB Engram SSD)</span><span class="lang-zh">M5 内存占用 (Engram 留 SSD)</span></div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-val c-cyan">35–45 tok/s</div>
-          <div class="metric-lbl"><span class="lang-en">3B Active Params on M5 Metal</span><span class="lang-zh">仅激活 3B · M5 离线吞吐</span></div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-val c-rose">L1 + L2 + L3</div>
-          <div class="metric-lbl"><span class="lang-en">Deterministic Gate + 8 Golden</span><span class="lang-zh">三层确定性校验 + 8 题留出集</span></div>
-        </div>
-      </div>
 
-      <div class="compliance-box">
-        <span class="lang-en"><strong>Compliance &amp; Responsible Research Scope:</strong> All datasets and evaluations use forward-compiled (<code>g++ -shared -fPIC -O2</code>) self-owned or MIT/Apache-2.0 C/C++ shared libraries for ELF symbol/ABI recovery, struct layout verification, latency profiling, and Frida 16 &rarr; 17 migration. Strictly excludes unpacking third-party protected binaries, anti-debug/SSL-pinning/DRM bypasses, exploit generation, or scraping closed-source models.</span>
-        <span class="lang-zh"><strong>合规与工程边界声明：</strong>全流程采用正向编译（<code>g++ -shared -fPIC -O2</code>）自研或 MIT/Apache-2.0 开源 C/C++ 动态库构建真值，严格限定于授权程序的 ELF 符号/ABI 恢复、结构体偏移核验、性能剖析与 Frida 16 &rarr; 17 升级迁移；明确排除第三方加固脱壳、反调试/SSL Pinning/DRM 绕过、漏洞利用及违反闭源模型条款的数据抓取。</span>
+        <div class="p5-actions">
+          <a class="p5-btn p5-btn-primary" href="https://colab.research.google.com/github/overkazaf/qwen4-distill-frida17/blob/main/qwen4_distill_frida17_colab_l4.ipynb" target="_blank" rel="noopener">
+            <span class="lang-en">&gt; ./open-colab-l4.ipynb</span>
+            <span class="lang-zh">&gt; ./打开 Colab L4 实战 Notebook</span>
+          </a>
+          <a class="p5-btn" href="#contracts">
+            <span class="lang-en">./frida17-contracts (4)</span>
+            <span class="lang-zh">./动静契约实例 (4)</span>
+          </a>
+          <a class="p5-btn" href="#quickstart">
+            <span class="lang-en">./step0-7-repro</span>
+            <span class="lang-zh">./Step0-7 复现命令</span>
+          </a>
+          <a class="p5-btn" href="https://github.com/overkazaf/qwen4-distill-frida17" target="_blank" rel="noopener">git clone repo</a>
+        </div>
       </div>
     </section>
 
-    <!-- Section 1: End-to-End Distillation Pipeline SVG -->
-    <section class="section" id="pipeline">
-      <div class="sec-tag"><span class="lang-en">01 · End-to-End Distillation Architecture</span><span class="lang-zh">01 · 端到端跨架构蒸馏全景图</span></div>
-      <h2><span class="lang-en">Forward-Compiled Ground Truth &rarr; Colab L4 GGUF LoRA &rarr; M5 NVMe Offload</span><span class="lang-zh">正向编译 .so 真值工厂 &rarr; Colab L4 GGUF 直训 &rarr; M5 SSD Engram 热挂载</span></h2>
-      <p class="sec-desc">
-        <span class="lang-en">Cloud training and local edge inference share the exact same <code>UD-Q3_K_XL</code> base GGUF — eliminating the 113.7 GB BF16 merge bottleneck while guaranteeing deterministic L1+L2+L3 code quality.</span>
-        <span class="lang-zh">云端微调与 MacBook Pro M5 本地推理直接共用同一份 <code>UD-Q3_K_XL</code> 底座，既绕开了 113.7 GB BF16 合并机器门槛，又通过三层验证器实现零幻觉闭环。</span>
-      </p>
+    <!-- Telemetry Strip -->
+    <div class="p5-metrics" aria-label="Distillation metrics">
+      <div class="p5-metric">
+        <div class="p5-metric-val">754B &rarr; 56.8B</div>
+        <div class="p5-metric-label"><span class="lang-en">GLM-5.4 &rarr; Qwen4-35B-A3B</span><span class="lang-zh">跨架构开源双模蒸馏</span></div>
+      </div>
+      <div class="p5-metric">
+        <div class="p5-metric-val">24 GB L4</div>
+        <div class="p5-metric-label"><span class="lang-en">GGUF Packed BF16 LoRA</span><span class="lang-zh">单卡 L4 直训不爆显存</span></div>
+      </div>
+      <div class="p5-metric">
+        <div class="p5-metric-val">~30 MB</div>
+        <div class="p5-metric-label"><span class="lang-en">Zero-Merge Q8_0 LoRA</span><span class="lang-zh">零合并热插拔 LoRA</span></div>
+      </div>
+      <div class="p5-metric">
+        <div class="p5-metric-val">19.8 GB</div>
+        <div class="p5-metric-label"><span class="lang-en">M5 RAM (11.5GB SSD Engram)</span><span class="lang-zh">M5 内存 (Engram 留 SSD)</span></div>
+      </div>
+      <div class="p5-metric">
+        <div class="p5-metric-val">42.8 tok/s</div>
+        <div class="p5-metric-label"><span class="lang-en">3B Active on M5 Metal</span><span class="lang-zh">仅激活 3B · M5 离线吞吐</span></div>
+      </div>
+      <div class="p5-metric">
+        <div class="p5-metric-val">L1+L2+L3</div>
+        <div class="p5-metric-label"><span class="lang-en">Verifier Gate + 8 Golden</span><span class="lang-zh">三层确定性校验 + 8 留出集</span></div>
+      </div>
+    </div>
 
-      <div class="diagram-card">
+    <!-- [INSIGHT] / [启发时刻] Callout + Responsible Scope -->
+    <div class="p5-insight">
+      <div class="p5-insight-head">
+        <span class="p5-insight-tag"><span class="lang-en">[INSIGHT]</span><span class="lang-zh">[启发时刻]</span></span>
+        <span class="p5-insight-title">
+          <span class="lang-en">Why Unmasking the Hidden 56.8B Footprint + Deterministic Rejection Sampling Changes Everything</span>
+          <span class="lang-zh">拆穿 56.8B 真实体积 + 三层确定性拒绝采样：单卡 L4 与 32GB M5 闭环的关键</span>
+        </span>
+      </div>
+      <p class="lang-en">Despite the <code>35B-A3B</code> label, <code>Qwen4-35B-A3B</code> totals <strong>56.8B parameters</strong> (35B MoE + 20B n-gram Engram table + 2B MTP): standard <code>bnb-4bit</code> crashes a 24GB L4 at <code>45.4 GB</code>, and MLX 4-bit pins ~10.7 GB Engram in Unified RAM (~31 GB swap cliff on a 32GB Mac). Loading <code>UD-Q3_K_XL</code> directly via Unsloth <code>gguf_packed=True</code> for cloud LoRA and <code>llama-server -ot per_layer_token_embd=CPU</code> for NVMe SSD lazy <code>mmap</code> keeps M5 RAM at <strong>19.8 GB (42.8 tok/s)</strong> — while forward-compiling self-owned C/C++ <code>.so</code> targets (<code>g++ -shared -fPIC -O2</code>) gives 100% deterministic L1+L2+L3 ground truth.</p>
+      <p class="lang-zh"><code>Qwen4-35B-A3B</code> 实际总参数高达 <strong>56.8B</strong>（35B MoE + 20B Engram 查找表 + 2B MTP）：常规 <code>bnb-4bit</code>（<code>45.4 GB</code>）在 24GB L4 上瞬间 OOM，而 MLX 4-bit 会将 ~10.7 GB Engram 常驻统一内存导致 32GB Mac 逼近 31 GB 交换红线。云端使用 Unsloth <code>gguf_packed=True</code> 直训同一份 <code>UD-Q3_K_XL</code> 并零合并导出 ~30 MB LoRA，本地用 <code>llama-server -ot per_layer_token_embd=CPU</code> 将 11.5 GB Engram 留驻 NVMe SSD 按需 <code>mmap</code>，即可稳定在 <strong>19.8 GB 内存跑出 42.8 tok/s</strong>。</p>
+    </div>
+
+    <div class="p5-insight p5-insight-amber">
+      <div class="p5-insight-head">
+        <span class="p5-insight-tag"><span class="lang-en">[SCOPE // COMPLIANCE]</span><span class="lang-zh">[合规与研究边界]</span></span>
+        <span class="p5-insight-title">
+          <span class="lang-en">Forward-Compiled Open-Source ELF Observability Only</span>
+          <span class="lang-zh">严格限定正向编译自有/开源动态库的动静可观测性研究</span>
+        </span>
+      </div>
+      <p class="lang-en">All datasets and evaluations use forward-compiled (<code>g++ -shared -fPIC -O2</code>) self-owned or MIT/Apache-2.0 C/C++ shared libraries for ELF symbol/ABI recovery, struct layout verification, latency profiling, and Frida 16 &rarr; 17 migration. Strictly excludes third-party protected binaries, anti-debug/SSL-pinning/DRM bypasses, exploit generation, or closed-source model scraping.</p>
+      <p class="lang-zh">全流程采用正向编译（<code>g++ -shared -fPIC -O2</code>）自研或 MIT/Apache-2.0 开源 C/C++ 动态库提取真值，严格限定于授权程序的 ELF 符号/ABI 恢复、结构体偏移核验、耗时剖析与 Frida 16 &rarr; 17 迁移；明确排除第三方加固逆向、反调试/SSL Pinning/DRM 绕过、漏洞利用及违反闭源模型条款的数据抓取。</p>
+    </div>
+
+    <!-- Section 01: Phosphor-Green/Cyan SVG Distillation Architecture -->
+    <section class="p5-section" id="pipeline">
+      <div class="p5-meta"><span class="lang-en">01 · end-to-end distillation architecture · shared UD-Q3_K_XL base gguf</span><span class="lang-zh">01 · 端到端跨架构蒸馏全景图 · 云边共用同一份 UD-Q3_K_XL GGUF 底座</span></div>
+      <h2><span class="lang-en">Forward-Compiled Ground Truth &rarr; Colab L4 GGUF LoRA &rarr; M5 NVMe Offload</span><span class="lang-zh">正向编译 .so 真值工厂 &rarr; Colab L4 GGUF 直训 &rarr; M5 SSD Engram 热挂载</span></h2>
+
+      <div class="p5-diagram">
         <svg viewBox="0 0 980 340" style="width:100%; min-width:780px; height:auto; display:block;" role="img" aria-label="Distillation Pipeline Visualization">
           <defs>
-            <marker id="arCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/>
+            <pattern id="p5grid" width="32" height="32" patternUnits="userSpaceOnUse">
+              <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(80,250,123,0.06)" stroke-width="1"/>
+            </pattern>
+            <marker id="arGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#50fa7b"/>
             </marker>
-            <marker id="arEmer" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+            <marker id="arCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#8be9fd"/>
             </marker>
             <marker id="arDim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#5d6b76"/>
             </marker>
           </defs>
 
+          <rect width="980" height="340" fill="url(#p5grid)"/>
+
           <!-- Zone 1 -->
-          <rect x="12" y="14" width="286" height="312" rx="12" fill="#0b1528" stroke="#1e293b" stroke-width="1.5"/>
-          <text x="28" y="38" fill="#22d3ee" font-size="13" font-weight="700" font-family="ui-monospace, monospace">1. GROUND-TRUTH FACTORY (STEP 1–2)</text>
+          <rect x="10" y="12" width="290" height="316" rx="4" fill="#0e1216" stroke="rgba(80,250,123,0.28)" stroke-width="1.2"/>
+          <text x="24" y="36" fill="#50fa7b" font-size="12.5" font-weight="700">$ 01_GROUND_TRUTH_FACTORY [STEP 1-2]</text>
 
-          <rect x="28" y="52" width="254" height="64" rx="8" fill="#0f1c34" stroke="#334155"/>
-          <text x="155" y="74" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="600">Forward-Compile C/C++ .so (g++ -O2)</text>
-          <text x="155" y="93" text-anchor="middle" fill="#94a3b8" font-size="11.5">nm -D · readelf -Ws · c++filt · objdump</text>
-          <text x="155" y="109" text-anchor="middle" fill="#22d3ee" font-size="11">100% True Mangled Symbols &amp; Struct Offsets</text>
+          <rect x="24" y="50" width="262" height="64" rx="4" fill="#0f1418" stroke="rgba(80,250,123,0.20)"/>
+          <text x="155" y="72" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="700">Forward-Compile C/C++ .so (g++ -O2)</text>
+          <text x="155" y="90" text-anchor="middle" fill="#a9b4be" font-size="11">nm -D · readelf -Ws · c++filt · objdump</text>
+          <text x="155" y="106" text-anchor="middle" fill="#8be9fd" font-size="10.8">100% True Mangled ABI &amp; Struct Offsets</text>
 
-          <line x1="155" y1="116" x2="155" y2="133" stroke="#64748b" stroke-width="1.5" marker-end="url(#arDim)"/>
+          <line x1="155" y1="114" x2="155" y2="132" stroke="#5d6b76" stroke-width="1.5" marker-end="url(#arDim)"/>
 
-          <rect x="28" y="136" width="254" height="60" rx="8" fill="#0f1c34" stroke="#22d3ee" stroke-width="1.5"/>
-          <text x="155" y="158" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="600">Teacher: GLM-5.4 (754B / 106-Layer)</text>
-          <text x="155" y="178" text-anchor="middle" fill="#94a3b8" font-size="11.5">GLM Coding Plan + Apache-2.0 Codex CLI</text>
+          <rect x="24" y="135" width="262" height="58" rx="4" fill="#0f1418" stroke="#8be9fd" stroke-width="1.3"/>
+          <text x="155" y="157" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="700">Teacher: GLM-5.4 (754B / 106-Layer)</text>
+          <text x="155" y="176" text-anchor="middle" fill="#8be9fd" font-size="11">GLM Coding Plan + Apache-2.0 Codex CLI</text>
 
-          <line x1="155" y1="196" x2="155" y2="213" stroke="#64748b" stroke-width="1.5" marker-end="url(#arDim)"/>
+          <line x1="155" y1="193" x2="155" y2="211" stroke="#5d6b76" stroke-width="1.5" marker-end="url(#arDim)"/>
 
-          <rect x="28" y="216" width="254" height="94" rx="8" fill="#0f1c34" stroke="#fbbf24" stroke-width="1.5"/>
-          <text x="155" y="238" text-anchor="middle" fill="#fbbf24" font-size="12.5" font-weight="700">frida17_verifier.py (Rejection Gate)</text>
-          <text x="155" y="258" text-anchor="middle" fill="#cbd5e1" font-size="11.5">L1: node --check modern ESM syntax</text>
-          <text x="155" y="276" text-anchor="middle" fill="#cbd5e1" font-size="11.5">L2: 0 removed Frida 16 APIs + ESM bridges</text>
-          <text x="155" y="294" text-anchor="middle" fill="#34d399" font-size="11.5">L3: .dynsym mangled / this / JNI / RVA</text>
+          <rect x="24" y="214" width="262" height="98" rx="4" fill="#0f1418" stroke="#ffb86c" stroke-width="1.4"/>
+          <text x="155" y="236" text-anchor="middle" fill="#ffb86c" font-size="12" font-weight="700">frida17_verifier.py [Rejection Gate]</text>
+          <text x="155" y="256" text-anchor="middle" fill="#c5ced6" font-size="11">L1: node --check modern ESM syntax</text>
+          <text x="155" y="274" text-anchor="middle" fill="#c5ced6" font-size="11">L2: 0 removed Frida 16 APIs + ESM bridge</text>
+          <text x="155" y="293" text-anchor="middle" fill="#50fa7b" font-size="11">L3: .dynsym mangled / this / JNI / RVA</text>
 
           <!-- Zone 1 -> Zone 2 -->
-          <line x1="298" y1="170" x2="342" y2="170" stroke="#22d3ee" stroke-width="2" marker-end="url(#arCyan)"/>
-          <text x="320" y="158" text-anchor="middle" fill="#22d3ee" font-size="11" font-weight="700" font-family="ui-monospace, monospace">JSONL</text>
+          <line x1="300" y1="170" x2="342" y2="170" stroke="#8be9fd" stroke-width="2" marker-end="url(#arCyan)"/>
+          <text x="321" y="158" text-anchor="middle" fill="#8be9fd" font-size="10.5" font-weight="700">JSONL</text>
 
           <!-- Zone 2 -->
-          <rect x="346" y="14" width="298" height="312" rx="12" fill="#0b1528" stroke="#1e293b" stroke-width="1.5"/>
-          <text x="362" y="38" fill="#34d399" font-size="13" font-weight="700" font-family="ui-monospace, monospace">2. COLAB PRO L4 24GB (STEP 3–6)</text>
+          <rect x="345" y="12" width="296" height="316" rx="4" fill="#0e1216" stroke="rgba(80,250,123,0.28)" stroke-width="1.2"/>
+          <text x="359" y="36" fill="#50fa7b" font-size="12.5" font-weight="700">$ 02_COLAB_PRO_L4_24GB [STEP 3-6]</text>
 
-          <rect x="362" y="52" width="266" height="76" rx="8" fill="#0f1c34" stroke="#34d399" stroke-width="1.5"/>
-          <text x="495" y="74" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="600">Unsloth GGUF Packed Direct Load</text>
-          <text x="495" y="93" text-anchor="middle" fill="#94a3b8" font-size="11.5">Qwen4-35B-A3B (56.8B) · UD-Q3_K_XL</text>
-          <text x="495" y="112" text-anchor="middle" fill="#34d399" font-size="11.5">offload_layers="auto" (L4 + 53GB RAM + SSD)</text>
+          <rect x="359" y="50" width="268" height="76" rx="4" fill="#0f1418" stroke="#50fa7b" stroke-width="1.3"/>
+          <text x="493" y="72" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="700">Unsloth GGUF Packed Direct Load</text>
+          <text x="493" y="91" text-anchor="middle" fill="#a9b4be" font-size="11">Qwen4-35B-A3B (56.8B) · UD-Q3_K_XL</text>
+          <text x="493" y="110" text-anchor="middle" fill="#50fa7b" font-size="11">offload_layers="auto" (&lt;22.4 / 24GB VRAM)</text>
 
-          <line x1="495" y1="128" x2="495" y2="146" stroke="#64748b" stroke-width="1.5" marker-end="url(#arDim)"/>
+          <line x1="493" y1="126" x2="493" y2="145" stroke="#5d6b76" stroke-width="1.5" marker-end="url(#arDim)"/>
 
-          <rect x="362" y="149" width="266" height="76" rx="8" fill="#0f1c34" stroke="#334155"/>
-          <text x="495" y="171" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="600">Hybrid Architecture BF16 LoRA (r=16)</text>
-          <text x="495" y="190" text-anchor="middle" fill="#94a3b8" font-size="11.5">10x Sparse Attn (q/k/v/o) + 30x GDN (qkv/z/out)</text>
-          <text x="495" y="209" text-anchor="middle" fill="#fbbf24" font-size="11.5">256 Experts &amp; 20B Engram Frozen (&lt;24GB VRAM)</text>
+          <rect x="359" y="148" width="268" height="76" rx="4" fill="#0f1418" stroke="rgba(80,250,123,0.22)"/>
+          <text x="493" y="170" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="700">Hybrid Trunk BF16 LoRA (r=16)</text>
+          <text x="493" y="189" text-anchor="middle" fill="#8be9fd" font-size="10.8">10x Sparse Attn (q/k/v/o) + 30x GDN (qkv/z/out)</text>
+          <text x="493" y="208" text-anchor="middle" fill="#ffb86c" font-size="10.8">256 MoE Experts &amp; 20B Engram Frozen</text>
 
-          <line x1="495" y1="225" x2="495" y2="243" stroke="#64748b" stroke-width="1.5" marker-end="url(#arDim)"/>
+          <line x1="493" y1="224" x2="493" y2="243" stroke="#5d6b76" stroke-width="1.5" marker-end="url(#arDim)"/>
 
-          <rect x="362" y="246" width="266" height="64" rx="8" fill="#0f1c34" stroke="#a78bfa" stroke-width="1.5"/>
-          <text x="495" y="268" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="600">8-Task Held-Out Eval &amp; Zero-Merge</text>
-          <text x="495" y="289" text-anchor="middle" fill="#a78bfa" font-size="11.5">save_method="lora" &rarr; ~30 MB Q8_0 GGUF</text>
+          <rect x="359" y="246" width="268" height="66" rx="4" fill="#0f1418" stroke="#50fa7b" stroke-width="1.3"/>
+          <text x="493" y="268" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="700">8-Task Golden Eval &amp; Zero-Merge</text>
+          <text x="493" y="289" text-anchor="middle" fill="#50fa7b" font-size="11">save_method="lora" -&gt; ~30 MB Q8_0 GGUF</text>
 
           <!-- Zone 2 -> Zone 3 -->
-          <line x1="644" y1="278" x2="688" y2="278" stroke="#34d399" stroke-width="2" marker-end="url(#arEmer)"/>
-          <text x="666" y="265" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700" font-family="ui-monospace, monospace">~30MB</text>
-          <text x="666" y="294" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="ui-monospace, monospace">--lora</text>
+          <line x1="641" y1="278" x2="686" y2="278" stroke="#50fa7b" stroke-width="2" marker-end="url(#arGreen)"/>
+          <text x="664" y="265" text-anchor="middle" fill="#50fa7b" font-size="10.5" font-weight="700">~30MB</text>
+          <text x="664" y="294" text-anchor="middle" fill="#a9b4be" font-size="10">--lora</text>
 
           <!-- Zone 3 -->
-          <rect x="692" y="14" width="276" height="312" rx="12" fill="#0b1528" stroke="#1e293b" stroke-width="1.5"/>
-          <text x="708" y="38" fill="#a78bfa" font-size="13" font-weight="700" font-family="ui-monospace, monospace">3. MACBOOK PRO M5 32GB (STEP 7)</text>
+          <rect x="690" y="12" width="280" height="316" rx="4" fill="#0e1216" stroke="rgba(80,250,123,0.28)" stroke-width="1.2"/>
+          <text x="704" y="36" fill="#8be9fd" font-size="12.5" font-weight="700">$ 03_MACBOOK_M5_32GB [STEP 7]</text>
 
-          <rect x="708" y="52" width="244" height="72" rx="8" fill="#0f1c34" stroke="#334155"/>
-          <text x="830" y="73" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="600">Unified Memory (~19–21 GB RAM)</text>
-          <text x="830" y="92" text-anchor="middle" fill="#94a3b8" font-size="11.5">19.4 GB UD-Q3_K_XL MoE Skeleton</text>
-          <text x="830" y="110" text-anchor="middle" fill="#34d399" font-size="11.5">3B Active / Token &rarr; ~35–45 tok/s</text>
+          <rect x="704" y="50" width="252" height="72" rx="4" fill="#0f1418" stroke="#50fa7b" stroke-width="1.3"/>
+          <text x="830" y="71" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="700">Unified Memory (19.8 GB RAM)</text>
+          <text x="830" y="90" text-anchor="middle" fill="#a9b4be" font-size="11">19.4 GB UD-Q3_K_XL MoE Skeleton</text>
+          <text x="830" y="108" text-anchor="middle" fill="#50fa7b" font-size="11" font-weight="700">3B Active / Token -&gt; 42.8 tok/s</text>
 
-          <rect x="708" y="134" width="244" height="62" rx="8" fill="#0f1c34" stroke="#64748b" stroke-dasharray="5 3"/>
-          <text x="830" y="156" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="600">NVMe SSD Lazy mmap Offload</text>
-          <text x="830" y="176" text-anchor="middle" fill="#fbbf24" font-size="11.5">11.5 GB 20B Engram (per_layer_token_embd=CPU)</text>
+          <rect x="704" y="132" width="252" height="62" rx="4" fill="#0f1418" stroke="#ffb86c" stroke-dasharray="5 3"/>
+          <text x="830" y="154" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="700">NVMe SSD Lazy mmap Offload</text>
+          <text x="830" y="174" text-anchor="middle" fill="#ffb86c" font-size="10.8">11.5 GB 20B Engram (per_layer_token_embd=CPU)</text>
 
-          <line x1="830" y1="196" x2="830" y2="213" stroke="#64748b" stroke-width="1.5" marker-end="url(#arDim)"/>
+          <line x1="830" y1="194" x2="830" y2="211" stroke="#5d6b76" stroke-width="1.5" marker-end="url(#arDim)"/>
 
-          <rect x="708" y="216" width="244" height="94" rx="8" fill="#0f1c34" stroke="#22d3ee" stroke-width="1.5"/>
-          <text x="830" y="238" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="600">llama-server (--jinja --lora)</text>
-          <text x="830" y="258" text-anchor="middle" fill="#94a3b8" font-size="11.5">Exposes /v1/responses + /v1/chat</text>
-          <text x="830" y="276" text-anchor="middle" fill="#22d3ee" font-size="11.5">codex --oss --profile llama_cpp</text>
-          <text x="830" y="294" text-anchor="middle" fill="#34d399" font-size="11.5">eval_m5_local.py (8-Task A/B Proof)</text>
+          <rect x="704" y="214" width="252" height="98" rx="4" fill="#0f1418" stroke="#8be9fd" stroke-width="1.3"/>
+          <text x="830" y="236" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="700">llama-server (--jinja --lora)</text>
+          <text x="830" y="256" text-anchor="middle" fill="#a9b4be" font-size="11">Exposes /v1/responses + /v1/chat</text>
+          <text x="830" y="274" text-anchor="middle" fill="#8be9fd" font-size="11">codex --oss --profile llama_cpp</text>
+          <text x="830" y="293" text-anchor="middle" fill="#50fa7b" font-size="11">eval_m5_local.py (8/8 A/B Proof)</text>
         </svg>
       </div>
     </section>
 
-    <!-- Section 2: Architecture & Hardware Profiles -->
-    <section class="section" id="hardware">
-      <div class="sec-tag"><span class="lang-en">02 · Teacher/Student Architecture &amp; Hardware Profiles</span><span class="lang-zh">02 · 跨架构模型拆解与双端硬件内存画像</span></div>
-      <h2><span class="lang-en">Unmasking the Real 56.8B Footprint on Colab L4 (24GB) &amp; Apple M5 (32GB)</span><span class="lang-zh">拆穿 56.8B 真实体积：为何能在单卡 L4 (24GB) 与 M5 (32GB) 跑通</span></h2>
-      <p class="sec-desc">
-        <span class="lang-en">Despite the <code>35B-A3B</code> name, <code>Qwen4-35B-A3B</code> packs <strong>56.8B total parameters</strong> (35B MoE + 20B n-gram Engram table + 2B MTP). Here is how we bridge a 754B cloud teacher into a 32GB laptop without OOM:</span>
-        <span class="lang-zh"><code>Qwen4-35B-A3B</code> 实际总参数高达 <strong>56.8B</strong>（35B MoE 骨架 + 20B n-gram Engram 查找表 + 2B MTP）。以下硬件拆解展示了如何将 754B 教师能力装进 24GB 显卡与 32GB 笔记本：</span>
-      </p>
+    <!-- Section 02: Hardware & Phosphor VRAM / RAM Bars -->
+    <section class="p5-section" id="hardware">
+      <div class="p5-meta"><span class="lang-en">02 · hardware memory telemetry · colab l4 24gb vram &amp; apple m5 32gb unified ram</span><span class="lang-zh">02 · 跨架构模型拆解与双端硬件显存/统一内存占用画像</span></div>
+      <h2><span class="lang-en">Colab Pro L4 (24 GB VRAM) &amp; Apple M5 (32 GB) Memory Telemetry</span><span class="lang-zh">单卡 L4 (24GB 显存) 与 MacBook Pro M5 (32GB) 显存/内存水位</span></h2>
 
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head">
-            <h3><span class="lang-en">Colab Pro L4 Profile (24 GB VRAM + ~53 GB RAM)</span><span class="lang-zh">云端训练画像：Colab Pro L4 (24GB 显存 + 高内存)</span></h3>
-            <span class="badge b-amber">TRAINING</span>
+      <div class="p5-grid-2">
+        <div class="p5-entry">
+          <div>
+            <div class="p5-entry-head">
+              <span class="p5-entry-title"><span class="lang-en">Colab Pro L4 Profile (24 GB VRAM + ~53 GB Host RAM)</span><span class="lang-zh">云端微调：Colab Pro L4 (24GB 显存 + 53GB 内存)</span></span>
+              <span class="p5-badge p5-badge-amber">TRAINING</span>
+            </div>
+            <div class="p5-entry-body">
+              <p class="lang-en">Loads <code>UD-Q3_K_XL</code> with <code>gguf_packed=True, offload_layers="auto"</code> and mounts BF16 LoRA (<code>r=16</code>) onto only 7 hybrid trunk projections while freezing 256 routed experts &amp; 20B Engram:</p>
+              <p class="lang-zh">以 <code>gguf_packed=True, offload_layers="auto"</code> 直载 <code>UD-Q3_K_XL</code>，仅向 40 层混合主干的 7 个投影层挂载 BF16 LoRA（<code>r=16</code>），彻底冻结 256 路由专家与 20B Engram：</p>
+              <ul class="p5-list">
+                <li><strong>10x Sparse Attention:</strong> <code>q_proj</code>, <code>k_proj</code>, <code>v_proj</code>, <code>o_proj</code></li>
+                <li><strong>30x Gated DeltaNet (GDN):</strong> <code>in_proj_qkv</code>, <code>in_proj_z</code>, <code>out_proj</code></li>
+                <li><span class="lang-en"><strong>Zero-Merge Export:</strong> <code>save_method="lora"</code> &rarr; <code>~30 MB Q8_0 GGUF</code></span><span class="lang-zh"><strong>零合并直出：</strong><code>save_method="lora"</code> 直出 <code>~30 MB Q8_0 GGUF</code></span></li>
+              </ul>
+
+              <div class="p5-vram-list">
+                <div class="p5-vram-row">
+                  <div class="p5-vram-label"><span>Standard BnB 4-bit (56.8B)</span><span class="p5-err">45.4 / 24.0 GB [✗ CUDA OOM]</span></div>
+                  <div class="p5-vram-track"><div class="p5-vram-fill err" style="width:100%;"></div></div>
+                </div>
+                <div class="p5-vram-row">
+                  <div class="p5-vram-label"><span><strong>GGUF Packed + 7-Proj BF16 LoRA (Ours)</strong></span><span class="p5-hl">21.9 / 24.0 GB [✓ FIT L4]</span></div>
+                  <div class="p5-vram-track"><div class="p5-vram-fill ok" style="width:88%;"></div></div>
+                </div>
+              </div>
+            </div>
           </div>
-          <p class="lang-en">Naive BF16 (<code>113.7 GB</code>) or standard <code>bnb-4bit</code> (<code>45.4 GB</code>) crashes an L4 GPU immediately. We load <code>UD-Q3_K_XL</code> with <code>gguf_packed=True, offload_layers="auto"</code> and hook BF16 LoRA (<code>r=16</code>) onto only 7 hybrid trunk projections:</p>
-          <p class="lang-zh">常规 BF16（<code>113.7 GB</code>）或 <code>bnb-4bit</code>（<code>45.4 GB</code>）在 24GB L4 上瞬间爆显存。本方案以 <code>gguf_packed=True, offload_layers="auto"</code> 加载 <code>UD-Q3_K_XL</code>，且仅向 40 层混合主干的 7 个投影模块挂载 BF16 LoRA：</p>
-          <ul>
-            <li><strong>10x Sparse Attention:</strong> <code>q_proj</code>, <code>k_proj</code>, <code>v_proj</code>, <code>o_proj</code></li>
-            <li><strong>30x Gated DeltaNet (GDN):</strong> <code>in_proj_qkv</code>, <code>in_proj_z</code>, <code>out_proj</code></li>
-            <li><span class="lang-en"><strong>Frozen:</strong> All 256 routed MoE experts &amp; 20B Engram table</span><span class="lang-zh"><strong>完全冻结：</strong>全部 256 个路由专家与 20B Engram 查找表</span></li>
-            <li><span class="lang-en"><strong>Zero-Merge Output:</strong> <code>~20–50 MB Q8_0 LoRA GGUF</code></span><span class="lang-zh"><strong>零合并直出：</strong>仅 <code>~20–50 MB</code> 的 <code>Q8_0</code> LoRA GGUF</span></li>
-          </ul>
+          <div class="p5-entry-foot"><span>NVIDIA L4 · BF16 Tensor Cores</span><span class="p5-hl">&lt; 22.4 GB peak</span></div>
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <h3><span class="lang-en">MacBook Pro M5 Profile (32 GB Unified · 153.6 GB/s)</span><span class="lang-zh">本地推理画像：MacBook Pro M5 (32GB 统一内存)</span></h3>
-            <span class="badge b-emerald">~35–45 TOK/S</span>
-          </div>
-          <p class="lang-en">Why <code>llama.cpp</code> beats MLX 4-bit on 32 GB Macs: MLX keeps the ~10.7 GB Engram table resident in RAM, whereas <code>llama-server</code> leaves the 11.5 GB Engram on NVMe SSD via lazy <code>mmap</code>:</p>
-          <p class="lang-zh">为什么 32GB Mac 选 <code>llama.cpp</code> 而非 MLX 4-bit：MLX 会把 ~10.7 GB Engram 常驻内存导致逼近 32GB 红线，而 <code>llama-server</code> 将 11.5 GB Engram 留驻高速 NVMe SSD 按需查表：</p>
+        <div class="p5-entry">
+          <div>
+            <div class="p5-entry-head">
+              <span class="p5-entry-title"><span class="lang-en">MacBook Pro M5 Profile (32 GB Unified · 153.6 GB/s)</span><span class="lang-zh">本地推理：MacBook Pro M5 (32GB 统一内存)</span></span>
+              <span class="p5-badge">42.8 TOK/S</span>
+            </div>
+            <div class="p5-entry-body">
+              <p class="lang-en">Why <code>llama.cpp</code> beats MLX 4-bit on 32 GB Macs: MLX pins the ~10.7 GB Engram table in RAM, whereas <code>llama-server</code> leaves the 11.5 GB Engram on NVMe SSD via lazy <code>mmap</code>:</p>
+              <p class="lang-zh">32GB Mac 选 <code>llama.cpp</code> 而非 MLX 4-bit 的核心原因：MLX 将 ~10.7 GB Engram 常驻内存逼近 32GB 红线，而 <code>llama-server</code> 将 11.5 GB Engram 留驻高速 NVMe SSD 按需查表：</p>
 
-          <div class="mem-row">
-            <div class="mem-label"><span>BF16 Full Precision</span><span class="mono" style="color:var(--rose);">113.7 GB &times; OOM</span></div>
-            <div class="mem-track"><div class="mem-fill" style="width:100%; background:var(--rose);"></div></div>
+              <div class="p5-vram-list">
+                <div class="p5-vram-row">
+                  <div class="p5-vram-label"><span>BF16 Full Precision</span><span class="p5-err">113.7 GB [✗ OOM]</span></div>
+                  <div class="p5-vram-track"><div class="p5-vram-fill err" style="width:100%;"></div></div>
+                </div>
+                <div class="p5-vram-row">
+                  <div class="p5-vram-label"><span>Standard 4-bit (Dense+Engram Resident)</span><span class="p5-err">45.4 GB [✗ OOM]</span></div>
+                  <div class="p5-vram-track"><div class="p5-vram-fill err" style="width:78%;"></div></div>
+                </div>
+                <div class="p5-vram-row">
+                  <div class="p5-vram-label"><span>MLX 4-bit (Engram in Unified RAM)</span><span class="p5-warn">~31.0 / 32 GB [⚠ SWAP]</span></div>
+                  <div class="p5-vram-track"><div class="p5-vram-fill warn" style="width:62%;"></div></div>
+                </div>
+                <div class="p5-vram-row">
+                  <div class="p5-vram-label"><span><strong>UD-Q3_K_XL + SSD Engram + 30MB LoRA</strong></span><span class="p5-hl">19.8 / 32 GB [✓ 42.8 tok/s]</span></div>
+                  <div class="p5-vram-track"><div class="p5-vram-fill ok" style="width:39%;"></div></div>
+                </div>
+              </div>
+            </div>
           </div>
-          <div class="mem-row">
-            <div class="mem-label"><span>Standard BnB 4-bit</span><span class="mono" style="color:var(--rose);">45.4 GB &times; OOM</span></div>
-            <div class="mem-track"><div class="mem-fill" style="width:76%; background:var(--rose);"></div></div>
-          </div>
-          <div class="mem-row">
-            <div class="mem-label"><span>MLX 4-bit (Engram in Unified RAM)</span><span class="mono" style="color:var(--amber);">~31.0 GB &#9888; Swap Risk</span></div>
-            <div class="mem-track"><div class="mem-fill" style="width:54%; background:var(--amber);"></div></div>
-          </div>
-          <div class="mem-row">
-            <div class="mem-label"><span><strong>UD-Q3_K_XL + SSD Engram + ~30MB LoRA (Ours)</strong></span><span class="mono" style="color:var(--emerald);">~19.8 GB RAM &#10003;</span></div>
-            <div class="mem-track"><div class="mem-fill" style="width:34%; background:var(--emerald);"></div></div>
-          </div>
+          <div class="p5-entry-foot"><span>-ot per_layer_token_embd=CPU</span><span class="p5-hl">12.2 GB headroom</span></div>
         </div>
       </div>
     </section>
 
-    <!-- Section 3: Interactive Frida 17 & .so Static-Dynamic Contract Explorer -->
-    <section class="section" id="contracts">
-      <div class="sec-tag"><span class="lang-en">03 · Frida 17 Dynamic Observability &amp; .so ABI Contracts</span><span class="lang-zh">03 · .so 静态契约 &harr; Frida 17 动态只读探针实例</span></div>
-      <h2><span class="lang-en">What L1 + L2 + L3 Distillation Fixes in Real Binary Workflows</span><span class="lang-zh">L1 + L2 + L3 三层验证蒸馏解决的四大动静结合高频陷阱</span></h2>
-      <p class="sec-desc">
-        <span class="lang-en">Click through the 4 core binary observability contracts tested in our Held-Out Golden Set (<code>eval_m5_local.py</code>) and enforced by <code>frida17_verifier.py</code>:</span>
-        <span class="lang-zh">点击切换 <code>eval_m5_local.py</code> 留出集与 <code>frida17_verifier.py</code> 严格校验的四大核心动静结合契约场景：</span>
+    <!-- Section 03: Interactive 4-Tab .so + Frida 17 Contract Explorer -->
+    <section class="p5-section" id="contracts">
+      <div class="p5-meta"><span class="lang-en">03 · interactive contract explorer · press [1-4] or click tabs · frida17_verifier.py</span><span class="lang-zh">03 · 交互式动静契约对比面板 · 按数字键 [1-4] 或点击标签切换 · frida17_verifier.py</span></div>
+      <h2><span class="lang-en">Interactive .so Static ABI &harr; Frida 17 Dynamic Contract Explorer</span><span class="lang-zh">.so 静态契约 &harr; Frida 17 动态只读探针四大核心实例</span></h2>
+      <p class="p5-desc">
+        <span class="lang-en">Inspect the 4 binary observability failure modes caught by <code>frida17_verifier.py</code> (L1 Node ESM syntax, L2 removed Frida 16 globals, L3 ELF <code>.dynsym</code> / Itanium <code>this</code> / JNI / PIE RVA contracts) and resolved in the distilled student:</span>
+        <span class="lang-zh">对比未经蒸馏模型的高频崩溃幻觉（被 <code>frida17_verifier.py</code> 的 L2 Frida 17 API 门禁与 L3 ELF ABI 门禁拦截）与蒸馏后本地 Qwen4-35B-A3B 生成的零幻觉探针代码：</span>
       </p>
 
-      <div class="tab-bar" role="tablist">
-        <button type="button" class="tab-btn active" data-tab="t1"><span class="lang-en">1. C++ .dynsym Mangled &amp; this ABI</span><span class="lang-zh">1. C++ Mangled 符号与 this 槽位</span></button>
-        <button type="button" class="tab-btn" data-tab="t2"><span class="lang-en">2. Struct Offsets &amp; Safe NativePointer</span><span class="lang-zh">2. 结构体偏移与指针安全解引用</span></button>
-        <button type="button" class="tab-btn" data-tab="t3"><span class="lang-en">3. PIE Unexported RVA &amp; Lazy Load</span><span class="lang-zh">3. PIE 未导出 RVA 与延迟加载</span></button>
-        <button type="button" class="tab-btn" data-tab="t4"><span class="lang-en">4. JNI Export ABI Argument Slots</span><span class="lang-zh">4. JNI 静态导出参数槽位对齐</span></button>
+      <div class="p5-tabs" role="tablist" aria-label="Frida 17 Contract Scenarios">
+        <button type="button" class="p5-tab-btn active" data-tab="t1" role="tab" aria-selected="true"><span class="lang-en">01_cpp_dynsym_this.js</span><span class="lang-zh">01_C++_Mangled与this槽位</span></button>
+        <button type="button" class="p5-tab-btn" data-tab="t2" role="tab" aria-selected="false"><span class="lang-en">02_struct_offset_ptr.js</span><span class="lang-zh">02_结构体偏移与安全解引用</span></button>
+        <button type="button" class="p5-tab-btn" data-tab="t3" role="tab" aria-selected="false"><span class="lang-en">03_pie_rva_observer.js</span><span class="lang-zh">03_PIE未导出RVA与延迟加载</span></button>
+        <button type="button" class="p5-tab-btn" data-tab="t4" role="tab" aria-selected="false"><span class="lang-en">04_jni_abi_slots.js</span><span class="lang-zh">04_JNI导出参数槽位对齐</span></button>
       </div>
 
       <!-- Tab 1 -->
-      <div class="contract-panel active" id="t1">
-        <div class="grid-2">
-          <div class="code-box bad">
-            <div class="code-head"><span style="color:#fb7185;">&#10007; Untrained LLM Hallucination (Fails L2 &amp; L3)</span></div>
+      <div class="p5-contract-pane active" id="t1">
+        <div class="p5-grid-2">
+          <div class="p5-code p5-code-bad">
+            <div class="p5-code-head">
+              <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang p5-err">[✗ FAIL L2+L3] untrained_hallucination.js</span></span>
+              <button type="button" class="p5-copy">[copy]</button>
+            </div>
             <pre>// 1) Module.findExportByName removed in Frida 17 (L2 FAIL)
 // 2) Demangled C++ name doesn't exist in .dynsym (L3 FAIL)
 // 3) Forgot args[0] is implicit C++ `this` pointer! (L3 FAIL)
@@ -870,9 +1432,13 @@ Interceptor.attach(fn, {
   }
 });</pre>
           </div>
-          <div class="code-box good">
-            <div class="code-head"><span style="color:#34d399;">&#10003; Distilled Qwen4-35B-A3B Output (Passes L1 + L2 + L3)</span><button type="button" class="copy-btn">Copy</button></div>
-            <pre>// Static clue: nm -D -> _ZN5audio9Processor12processFrameEPKfm
+
+          <div class="p5-code p5-code-good">
+            <div class="p5-code-head">
+              <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang p5-hl">[✓ L1+L2+L3 PASS] distilled_qwen4_frida17.js</span></span>
+              <button type="button" class="p5-copy">[copy]</button>
+            </div>
+            <pre>// Static clue: nm -D -&gt; _ZN5audio9Processor12processFrameEPKfm
 // Itanium ABI: args[0]=this, args[1]=const float* samples, args[2]=count
 const mod = Process.findModuleByName("libaudioproc.so");
 const target = mod
@@ -897,10 +1463,13 @@ if (target) {
       </div>
 
       <!-- Tab 2 -->
-      <div class="contract-panel" id="t2">
-        <div class="grid-2">
-          <div class="code-box bad">
-            <div class="code-head"><span style="color:#fb7185;">&#10007; Untrained LLM Hallucination (Fails L2 &amp; Crashes Target)</span></div>
+      <div class="p5-contract-pane" id="t2">
+        <div class="p5-grid-2">
+          <div class="p5-code p5-code-bad">
+            <div class="p5-code-head">
+              <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang p5-err">[✗ FAIL L2 + SIGSEGV] untrained_hallucination.js</span></span>
+              <button type="button" class="p5-copy">[copy]</button>
+            </div>
             <pre>// 1) Memory.readU32 / Memory.readUtf8String removed in Frida 17
 // 2) Reads inline string at ctx+0x8 instead of dereferencing char* slot!
 const fn = Module.getExportByName("libnetdiag.so", "on_MetricReport");
@@ -912,8 +1481,12 @@ Interceptor.attach(fn, {
   }
 });</pre>
           </div>
-          <div class="code-box good">
-            <div class="code-head"><span style="color:#34d399;">&#10003; Distilled Qwen4-35B-A3B Output (Passes L1 + L2 + L3)</span><button type="button" class="copy-btn">Copy</button></div>
+
+          <div class="p5-code p5-code-good">
+            <div class="p5-code-head">
+              <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang p5-hl">[✓ L1+L2+L3 PASS] distilled_qwen4_frida17.js</span></span>
+              <button type="button" class="p5-copy">[copy]</button>
+            </div>
             <pre>// Decompiled layout: +0x0 uint32 status, +0x4 uint32 latency, +0x8 const char*
 const mod = Process.getModuleByName("libnetdiag.so");
 const fn = mod.getExportByName("on_MetricReport");
@@ -936,10 +1509,13 @@ Interceptor.attach(fn, {
       </div>
 
       <!-- Tab 3 -->
-      <div class="contract-panel" id="t3">
-        <div class="grid-2">
-          <div class="code-box bad">
-            <div class="code-head"><span style="color:#fb7185;">&#10007; Untrained LLM Hallucination (Fails L2 &amp; L3)</span></div>
+      <div class="p5-contract-pane" id="t3">
+        <div class="p5-grid-2">
+          <div class="p5-code p5-code-bad">
+            <div class="p5-code-head">
+              <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang p5-err">[✗ FAIL L2+L3] untrained_hallucination.js</span></span>
+              <button type="button" class="p5-copy">[copy]</button>
+            </div>
             <pre>// 1) Module.findBaseAddress removed in Frida 17 (L2 FAIL)
 // 2) Fragile setTimeout blind polling prohibited by L3 contract
 setTimeout(() =&gt; {
@@ -949,9 +1525,13 @@ setTimeout(() =&gt; {
   });
 }, 1000);</pre>
           </div>
-          <div class="code-box good">
-            <div class="code-head"><span style="color:#34d399;">&#10003; Distilled Qwen4-35B-A3B Output (Passes L1 + L2 + L3)</span><button type="button" class="copy-btn">Copy</button></div>
-            <pre>// PIE RVA 0x2480 + deterministic module lifecycle observer
+
+          <div class="p5-code p5-code-good">
+            <div class="p5-code-head">
+              <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang p5-hl">[✓ L1+L2+L3 PASS] distilled_qwen4_frida17.js</span></span>
+              <button type="button" class="p5-copy">[copy]</button>
+            </div>
+            <pre>// PIE RVA 0x2480 + deterministic Process.attachModuleObserver
 let hooked = false;
 function attachQuantize(mod) {
   if (hooked) return;
@@ -984,10 +1564,13 @@ if (existing) {
       </div>
 
       <!-- Tab 4 -->
-      <div class="contract-panel" id="t4">
-        <div class="grid-2">
-          <div class="code-box bad">
-            <div class="code-head"><span style="color:#fb7185;">&#10007; Untrained LLM Hallucination (Fails L3 JNI ABI)</span></div>
+      <div class="p5-contract-pane" id="t4">
+        <div class="p5-grid-2">
+          <div class="p5-code p5-code-bad">
+            <div class="p5-code-head">
+              <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang p5-err">[✗ FAIL L3 JNI ABI] untrained_hallucination.js</span></span>
+              <button type="button" class="p5-copy">[copy]</button>
+            </div>
             <pre>// Wrong ABI slots: reads JNIEnv* as eventCode and jobject as costUs!
 const mod = Process.getModuleByName("libtelemetry.so");
 const fn = mod.getExportByName(
@@ -999,8 +1582,12 @@ Interceptor.attach(fn, {
   }
 });</pre>
           </div>
-          <div class="code-box good">
-            <div class="code-head"><span style="color:#34d399;">&#10003; Distilled Qwen4-35B-A3B Output (Passes L1 + L2 + L3)</span><button type="button" class="copy-btn">Copy</button></div>
+
+          <div class="p5-code p5-code-good">
+            <div class="p5-code-head">
+              <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang p5-hl">[✓ L1+L2+L3 PASS] distilled_qwen4_frida17.js</span></span>
+              <button type="button" class="p5-copy">[copy]</button>
+            </div>
             <pre>// JNI C ABI: args[0]=JNIEnv*, args[1]=jobject thiz, args[2]=eventCode, args[3]=costUs
 const mod = Process.findModuleByName("libtelemetry.so");
 const fn = mod
@@ -1024,17 +1611,17 @@ if (fn) {
       </div>
     </section>
 
-    <!-- Section 4: Framework Benchmark Matrix -->
-    <section class="section" id="benchmark">
-      <div class="sec-tag"><span class="lang-en">04 · Distillation &amp; SFT Stack Benchmark</span><span class="lang-zh">04 · 主流微调框架方案横向对标</span></div>
-      <h2><span class="lang-en">Why Standard Dense / 4-bit Recipes Break on Qwen4-35B-A3B (56.8B)</span><span class="lang-zh">56.8B 混合 MoE + Engram 架构下与常规微调栈的对比</span></h2>
+    <!-- Section 04: Distillation & SFT Stack Benchmark -->
+    <section class="p5-section" id="benchmark">
+      <div class="p5-meta"><span class="lang-en">04 · distillation &amp; sft stack benchmark · 56.8b hybrid moe + engram</span><span class="lang-zh">04 · 主流微调框架方案横向对标 · 56.8B 混合 MoE + Engram 架构</span></div>
+      <h2><span class="lang-en">Why Standard Dense / 4-bit Recipes Break on Qwen4-35B-A3B (56.8B)</span><span class="lang-zh">56.8B 混合架构下与常规 QLoRA 微调栈的全维度对比</span></h2>
 
-      <div class="table-wrap">
-        <table>
+      <div class="p5-table-wrap">
+        <table class="p5-table">
           <thead>
             <tr>
               <th><span class="lang-en">Engineering Dimension</span><span class="lang-zh">工程维度</span></th>
-              <th style="color:var(--cyan);">qwen4-distill-frida17</th>
+              <th>qwen4-distill-frida17</th>
               <th>Standard Unsloth 4-bit</th>
               <th>LLaMA-Factory QLoRA</th>
               <th>Axolotl QLoRA / FSDP</th>
@@ -1043,10 +1630,10 @@ if (fn) {
           <tbody>
             <tr>
               <td><strong><span class="lang-en">Single L4 (24GB) on 56.8B</span><span class="lang-zh">单卡 L4 (24GB) 训 56.8B</span></strong></td>
-              <td class="ok"><span class="lang-en">UD-Q3_K_XL GGUF Packed + auto offload</span><span class="lang-zh">UD-Q3_K_XL GGUF 直训 + 三级自动卸载</span></td>
-              <td>&#10007; 45.4 GB OOM</td>
-              <td>&#10007; Multi-GPU ZeRO-3 needed</td>
-              <td>&#10007; Multi-GPU A100/H100 needed</td>
+              <td class="ok"><span class="lang-en">UD-Q3_K_XL GGUF Packed + auto offload</span><span class="lang-zh">UD-Q3_K_XL GGUF 直训 + 自动卸载</span></td>
+              <td class="bad">✗ 45.4 GB OOM</td>
+              <td class="bad">✗ Multi-GPU ZeRO-3</td>
+              <td class="bad">✗ Multi-GPU A100/H100</td>
             </tr>
             <tr>
               <td><strong><span class="lang-en">Hybrid GDN + Sparse Attn LoRA</span><span class="lang-zh">混合 GDN + Sparse Attn 挂载</span></strong></td>
@@ -1064,13 +1651,13 @@ if (fn) {
             </tr>
             <tr>
               <td><strong><span class="lang-en">32GB MacBook Pro M5 Deploy</span><span class="lang-zh">32GB MacBook Pro M5 本地推理</span></strong></td>
-              <td class="ok"><span class="lang-en">~19–21 GB RAM (SSD Engram mmap, ~40 tok/s)</span><span class="lang-zh">~19–21 GB 内存（Engram 留 SSD，~40 tok/s）</span></td>
+              <td class="ok"><span class="lang-en">19.8 GB RAM (SSD Engram mmap, 42.8 tok/s)</span><span class="lang-zh">19.8 GB 内存（Engram 留 SSD，42.8 tok/s）</span></td>
               <td>MLX 4-bit ~31 GB (swap risk)</td>
               <td>Training-only</td>
               <td>Training-only</td>
             </tr>
             <tr>
-              <td><strong><span class="lang-en">Domain Verifier Gate</span><span class="lang-zh">二进制契约确定性校验</span></strong></td>
+              <td><strong><span class="lang-en">Domain Verifier Gate</span><span class="lang-zh">二进制契约确定性门禁</span></strong></td>
               <td class="hl"><span class="lang-en">L1 (node) + L2 (Frida 17) + L3 (.so ABI)</span><span class="lang-zh">L1 语法 + L2 Frida 17 + L3 .so 动静契约</span></td>
               <td>Token loss only</td>
               <td>BLEU / ROUGE only</td>
@@ -1081,45 +1668,86 @@ if (fn) {
       </div>
     </section>
 
-    <!-- Section 5: Step 0-7 Walkthrough & Quickstart Commands -->
-    <section class="section" id="quickstart">
-      <div class="sec-tag"><span class="lang-en">05 · Notebook Walkthrough &amp; Quickstart Reproduction</span><span class="lang-zh">05 · Step 0–7 流程拆解与一键复现指南</span></div>
-      <h2><span class="lang-en">Reproduce from Colab Pro L4 to MacBook Pro M5</span><span class="lang-zh">从 Colab L4 微调到 MacBook Pro M5 离线 Codex CLI 全流程</span></h2>
+    <!-- Section 05: Step 0-7 Reproduction Walkthrough & .p5-code Blocks -->
+    <section class="p5-section" id="quickstart">
+      <div class="p5-meta"><span class="lang-en">05 · step 0–7 reproduction · colab pro l4 training to macbook pro m5 codex cli</span><span class="lang-zh">05 · Step 0–7 端到端复现指南 · 从 Colab L4 直训到 M5 本地离线 Codex CLI</span></div>
+      <h2><span class="lang-en">Step 0–7 Reproduction Commands (Colab L4 &rarr; MacBook Pro M5)</span><span class="lang-zh">Step 0–7 完整复现命令（Colab L4 微调 &rarr; MacBook Pro M5 部署）</span></h2>
 
-      <div class="steps-grid" style="margin-bottom:1.4rem;">
-        <div class="step-card">
-          <div class="step-num">STEP 0 – 1.5</div>
-          <h4><span class="lang-en">Preflight &amp; .so Factory</span><span class="lang-zh">环境预检与现场编 .so</span></h4>
-          <p><span class="lang-en">Checks L4 BF16, Node.js &amp; <code>g++</code>; runs L1+L2+L3 self-test; compiles <code>libdemo_codec.so</code> for real ELF clues.</span><span class="lang-zh">检查 L4 BF16 与工具链，运行三层验证器自检，现场用 <code>g++ -O2</code> 编译动态库提取真值。</span></p>
+      <div class="p5-grid-4" style="margin-bottom:16px;">
+        <div class="p5-entry">
+          <div>
+            <div class="p5-entry-head"><span class="p5-entry-title">Step 0 – 1.5</span><span class="p5-badge p5-badge-cyan">FACTORY</span></div>
+            <div class="p5-entry-body"><span class="lang-en">Check L4 BF16, Node.js &amp; <code>g++</code>; run L1+L2+L3 self-test; compile <code>libdemo_codec.so</code> for real ELF clues.</span><span class="lang-zh">校验 L4 BF16 与工具链，运行三层验证器自检，现场编译 <code>libdemo_codec.so</code> 提取真值。</span></div>
+          </div>
         </div>
-        <div class="step-card">
-          <div class="step-num">STEP 2 – 3</div>
-          <h4><span class="lang-en">GLM-5.4 Synthesis &amp; Baseline</span><span class="lang-zh">GLM-5.4 采样与基线评测</span></h4>
-          <p><span class="lang-en">Synthesizes verified traces (or runs zero-key <code>dry_run</code>), isolates 8 Golden Set tasks, and scores base <code>UD-Q3_K_XL</code>.</span><span class="lang-zh">支持免 Key 干跑或导入 GLM-5.4 真值集，隔离 8 道留出集并测出蒸馏前基座分数。</span></p>
+        <div class="p5-entry">
+          <div>
+            <div class="p5-entry-head"><span class="p5-entry-title">Step 2 – 3</span><span class="p5-badge p5-badge-amber">GLM-5.4</span></div>
+            <div class="p5-entry-body"><span class="lang-en">Synthesize verified GLM-5.4 traces (or zero-key <code>dry_run</code>), isolate 8 Golden tasks &amp; score base <code>UD-Q3_K_XL</code>.</span><span class="lang-zh">合成经三层校验的 GLM-5.4 轨迹（支持免 Key 干跑），隔离 8 题留出集并评测蒸馏前基座。</span></div>
+          </div>
         </div>
-        <div class="step-card">
-          <div class="step-num">STEP 4 – 6</div>
-          <h4><span class="lang-en">Hybrid LoRA &amp; ~30MB Export</span><span class="lang-zh">混合 LoRA 直训与零合并导出</span></h4>
-          <p><span class="lang-en">Trains 7 Attn+GDN projections on L4 (&lt;24 GB VRAM), proves A/B lift on Golden Set, exports <code>Q8_0</code> LoRA GGUF.</span><span class="lang-zh">微调 7 个 Attn+GDN 投影层，复测 Before/After 提升表，零合并直出 ~30 MB <code>Q8_0</code> LoRA。</span></p>
+        <div class="p5-entry">
+          <div>
+            <div class="p5-entry-head"><span class="p5-entry-title">Step 4 – 6</span><span class="p5-badge">L4 LORA</span></div>
+            <div class="p5-entry-body"><span class="lang-en">Train 7 Attn+GDN projections (&lt;24 GB VRAM), prove A/B lift on Golden Set &amp; export ~30 MB <code>Q8_0</code> LoRA GGUF.</span><span class="lang-zh">单卡 L4 微调 7 个 Attn+GDN 投影层，验证留出集 A/B 提升，零合并直出 ~30 MB <code>Q8_0</code> LoRA。</span></div>
+          </div>
         </div>
-        <div class="step-card">
-          <div class="step-num">STEP 7</div>
-          <h4><span class="lang-en">M5 llama-server &amp; Codex CLI</span><span class="lang-zh">M5 热挂载与离线 Codex CLI</span></h4>
-          <p><span class="lang-en">Offloads 20B Engram to NVMe SSD, hot-mounts <code>--lora</code>, runs <code>eval_m5_local.py</code>, and powers offline <code>Codex CLI</code>.</span><span class="lang-zh">20B Engram 留驻 SSD，热挂载 LoRA 跑本地 8 题验收，并直连离线终端 <code>Codex CLI</code>。</span></p>
+        <div class="p5-entry">
+          <div>
+            <div class="p5-entry-head"><span class="p5-entry-title">Step 7</span><span class="p5-badge">M5 42.8t/s</span></div>
+            <div class="p5-entry-body"><span class="lang-en">Offload 20B Engram to NVMe SSD, hot-mount <code>--lora</code>, run <code>eval_m5_local.py</code> &amp; wire offline <code>Codex CLI</code>.</span><span class="lang-zh">20B Engram 留驻 NVMe SSD，热挂载 LoRA 跑本地 8 题验收，并直连离线 <code>Codex CLI</code>。</span></div>
+          </div>
         </div>
       </div>
 
-      <div class="grid-2">
-        <div class="code-box">
-          <div class="code-head"><span>1. Verify L1+L2+L3 Locally &amp; Launch M5 llama-server</span><button type="button" class="copy-btn">Copy</button></div>
-          <pre># Run standalone 3-layer verifier self-test (1s)
+      <div class="p5-grid-2">
+        <div class="p5-code">
+          <div class="p5-code-head">
+            <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang">step0_2_elf_factory_and_verifier.sh</span></span>
+            <button type="button" class="p5-copy">[copy]</button>
+          </div>
+          <pre># Clone repository &amp; run 1-second L1+L2+L3 deterministic verifier self-test
+git clone https://github.com/overkazaf/qwen4-distill-frida17.git
+cd qwen4-distill-frida17
 python3 frida17_verifier.py
 
-# Download shared UD-Q3_K_XL base GGUF once on MacBook Pro M5 (32GB)
+# Forward-compile owned C++ .so &amp; dump ground-truth .dynsym ABI clues
+g++ -shared -fPIC -O2 -g demo/libdemo_codec.cpp -o build/libdemo_codec.so
+nm -D build/libdemo_codec.so &amp;&amp; readelf -Ws build/libdemo_codec.so</pre>
+        </div>
+
+        <div class="p5-code">
+          <div class="p5-code-head">
+            <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang">step3_6_colab_l4_gguf_packed_lora.py</span></span>
+            <button type="button" class="p5-copy">[copy]</button>
+          </div>
+          <pre># Colab Pro L4 (24GB VRAM): direct GGUF Packed load + 7-projection BF16 LoRA
+model, tokenizer = FastLanguageModel.from_pretrained(
+    model_name="unsloth/Qwen4-35B-A3B-GGUF",
+    gguf_file="UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+    gguf_packed=True, offload_layers="auto", max_seq_length=4096,
+)
+model = FastLanguageModel.get_peft_model(
+    model, r=16, target_modules=[
+        "q_proj", "k_proj", "v_proj", "o_proj",
+        "in_proj_qkv", "in_proj_z", "out_proj",
+    ],
+)
+# Zero-merge export (~30 MB Q8_0 LoRA GGUF — no 113.7GB BF16 merge needed!)
+model.save_pretrained_gguf("qwen4_so_frida17_lora_gguf", tokenizer,
+                           quantization_method="q8_0", save_method="lora")</pre>
+        </div>
+
+        <div class="p5-code">
+          <div class="p5-code-head">
+            <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang">step7a_m5_llama_server_engram_ssd.sh</span></span>
+            <button type="button" class="p5-copy">[copy]</button>
+          </div>
+          <pre># Download shared UD-Q3_K_XL base GGUF once on MacBook Pro M5 (32GB)
 brew install llama.cpp
 hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q3_K_XL/*" --local-dir ./Qwen4-35B-A3B-GGUF
 
-# Start llama-server (20B Engram on NVMe SSD + hot-mounted ~30MB LoRA)
+# Launch llama-server (20B Engram on NVMe SSD + hot-mounted ~30MB LoRA -> 42.8 tok/s)
 llama-server \
   --model ./Qwen4-35B-A3B-GGUF/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf \
   --lora  ./qwen4_so_frida17_lora_gguf/Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf \
@@ -1129,12 +1757,13 @@ llama-server \
   --ctx-size 32768 --host 127.0.0.1 --port 8080</pre>
         </div>
 
-        <div class="code-box">
-          <div class="code-head"><span>2. Run 8-Task Golden Set A/B Eval &amp; Offline Codex CLI</span><button type="button" class="copy-btn">Copy</button></div>
-          <pre># Deterministic A/B evaluation on 8 unseen tasks (4 ID + 4 OOD)
-python3 eval_m5_local.py \
-  --base-url http://127.0.0.1:8080/v1 \
-  --model qwen4-35b-a3b-so-frida17
+        <div class="p5-code">
+          <div class="p5-code-head">
+            <span class="p5-code-head-left"><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-dot"></span><span class="p5-code-lang">step7b_golden_eval_and_codex_cli.sh</span></span>
+            <button type="button" class="p5-copy">[copy]</button>
+          </div>
+          <pre># Deterministic A/B evaluation on 8 unseen Golden Set tasks (4 ID + 4 OOD)
+python3 eval_m5_local.py --base-url http://127.0.0.1:8080/v1 --model qwen4-35b-a3b-so-frida17
 
 # Wire Apache-2.0 Codex CLI to local M5 /v1/responses endpoint
 cat &lt;&lt; 'EOF' &gt;&gt; ~/.codex/config.toml
@@ -1146,76 +1775,79 @@ env_key = "LLAMA_CPP_API_KEY"
 wire_api = "responses"
 requires_openai_auth = false
 EOF
-
-export LLAMA_CPP_API_KEY=sk-no-key-required
-codex --oss --profile llama_cpp</pre>
+export LLAMA_CPP_API_KEY=sk-no-key-required &amp;&amp; codex --oss --profile llama_cpp</pre>
         </div>
       </div>
     </section>
 
-    <!-- Section 6: Related Ecosystem -->
-    <section class="section">
-      <div class="sec-tag"><span class="lang-en">06 · Related Ecosystem</span><span class="lang-zh">06 · 同源逆向与安全 AI 生态</span></div>
-      <h2><span class="lang-en">Open-Source Binary Security &amp; AI Projects by @overkazaf</span><span class="lang-zh">@overkazaf 开源二进制安全与逆向工具矩阵</span></h2>
-      <div class="eco-grid">
-        <a class="eco-item" href="https://github.com/overkazaf/D810G" target="_blank" rel="noopener">
+    <!-- Section 06: Related Ecosystem -->
+    <section class="p5-section" id="ecosystem">
+      <div class="p5-meta"><span class="lang-en">06 · related ecosystem · @overkazaf binary security &amp; reverse-engineering suite</span><span class="lang-zh">06 · 同源逆向与二进制安全开源生态 · @overkazaf</span></div>
+      <h2><span class="lang-en">Related Binary Security &amp; AI Projects</span><span class="lang-zh">@overkazaf 开源二进制安全与逆向工具矩阵</span></h2>
+
+      <div class="p5-grid">
+        <a class="p5-entry" href="https://overkazaf.github.io/D810G/">
           <div>
-            <div class="eco-title">D810G</div>
-            <div class="eco-sub"><span class="lang-en">Ghidra 11.x OLLVM/Tigress/96-rule Z3 MBA/VM deobfuscation framework</span><span class="lang-zh">面向 Ghidra 11.x 与独立 CLI 的 OLLVM / 96 规则 Z3 MBA / VM 反混淆框架</span></div>
+            <div class="p5-entry-head"><span class="p5-entry-title">~/D810G</span><span class="p5-badge">Ghidra 11.x</span></div>
+            <div class="p5-entry-body"><span class="lang-en">Industrial-grade OLLVM/Tigress CFG deflattening, 96-rule Z3 MBA simplification &amp; VM devirtualization for Ghidra 11.x &amp; standalone CLI.</span><span class="lang-zh">面向 Ghidra 11.x 与独立 CLI 的 OLLVM / 96 规则 Z3 MBA 化简 / Tigress VM 反虚拟化框架。</span></div>
           </div>
-          <span class="badge b-cyan">Ghidra</span>
+          <div class="p5-entry-foot"><span>overkazaf/D810G</span><span class="p5-hl">398 tests</span></div>
         </a>
-        <a class="eco-item" href="https://github.com/overkazaf/unpack" target="_blank" rel="noopener">
+
+        <a class="p5-entry" href="https://overkazaf.github.io/unpack/">
           <div>
-            <div class="eco-title">unpack</div>
-            <div class="eco-sub"><span class="lang-en">30-packer Android unpacker (Memory/Frida/eBPF), 10-step DEX repair &amp; Studio</span><span class="lang-zh">30 家壳识别、三引擎自动脱壳、10 步 DEX 修复与 Web Studio 工作台</span></div>
+            <div class="p5-entry-head"><span class="p5-entry-title">~/unpack</span><span class="p5-badge p5-badge-cyan">Android RE</span></div>
+            <div class="p5-entry-body"><span class="lang-en">30-packer Android APK unpacker (Memory / Frida / eBPF), 10-step adversarial DEX repair, offline + 7-LLM AI &amp; Web Studio.</span><span class="lang-zh">30 家壳识别、Memory / Frida / eBPF 三引擎脱壳、10 步对抗级 DEX 修复与 Web Studio 工作台。</span></div>
           </div>
-          <span class="badge b-emerald">Android</span>
+          <div class="p5-entry-foot"><span>overkazaf/unpack</span><span class="p5-hl">620+ tests</span></div>
         </a>
-        <a class="eco-item" href="https://github.com/overkazaf/re-agent" target="_blank" rel="noopener">
+
+        <a class="p5-entry" href="https://overkazaf.github.io/Ponce4Ghidra/">
           <div>
-            <div class="eco-title">re-agent &amp; cap &amp; *4Ghidra</div>
-            <div class="eco-sub"><span class="lang-en">Autonomous RE agent, binary capability triage &amp; Ponce/Structor/VulnHunter4Ghidra</span><span class="lang-zh">自主逆向智能体、二进制能力分诊与 *4Ghidra 符号执行/漏洞狩猎套件</span></div>
+            <div class="p5-entry-head"><span class="p5-entry-title">*4Ghidra &amp; re-agent &amp; cap</span><span class="p5-badge">RE + AI</span></div>
+            <div class="p5-entry-body"><span class="lang-en">Autonomous RE agent, binary capability triage, and Ponce / Structor / VulnHunter / FuzzGen4Ghidra security suite.</span><span class="lang-zh">自主逆向智能体 re-agent、二进制能力分诊 cap 以及 *4Ghidra 符号污点/结构体恢复/漏洞狩猎套件。</span></div>
           </div>
-          <span class="badge b-violet">RE + AI</span>
+          <div class="p5-entry-foot"><span>~/arsenal · ~/blogs</span><span class="p5-hl">Ghidra Suite</span></div>
         </a>
       </div>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="footer-inner">
-      <div>
-        <strong>qwen4-distill-frida17</strong> &bull;
-        <span class="lang-en">GLM-5.4 (754B) &rarr; Qwen4-35B-A3B Binary Contract &amp; Frida 17 Knowledge Distillation</span>
-        <span class="lang-zh">GLM-5.4 (754B) &rarr; Qwen4-35B-A3B 动静结合程序理解与 Frida 17 知识蒸馏实战</span>
-      </div>
-      <div style="display:flex; gap:0.9rem; flex-wrap:wrap;">
-        <a href="https://github.com/overkazaf/qwen4-distill-frida17" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://colab.research.google.com/github/overkazaf/qwen4-distill-frida17/blob/main/qwen4_distill_frida17_colab_l4.ipynb" target="_blank" rel="noopener">Colab L4 Notebook</a>
-        <a href="https://overkazaf.github.io/D810G/" target="_blank" rel="noopener">D810G</a>
-        <a href="https://overkazaf.github.io/unpack/" target="_blank" rel="noopener">UNPACK</a>
-      </div>
+  <footer class="p5-footer">
+    <div>
+      <strong>qwen4-distill-frida17</strong> //
+      <span class="lang-en">GLM-5.4 (754B) &rarr; Qwen4-35B-A3B Binary Contract &amp; Frida 17 Knowledge Distillation</span>
+      <span class="lang-zh">GLM-5.4 (754B) &rarr; Qwen4-35B-A3B 动静结合程序理解与 Frida 17 知识蒸馏实战</span>
     </div>
+    <div>
+      <a href="https://overkazaf.github.io/blogs/">~/blogs</a> ·
+      <a href="https://overkazaf.github.io/overkazaf/">~/arsenal</a> ·
+      <a href="https://github.com/overkazaf/qwen4-distill-frida17" target="_blank" rel="noopener">github/qwen4-distill-frida17</a> ·
+      <a href="https://colab.research.google.com/github/overkazaf/qwen4-distill-frida17/blob/main/qwen4_distill_frida17_colab_l4.ipynb" target="_blank" rel="noopener">colab-l4.ipynb</a> ·
+      <a href="https://overkazaf.github.io/D810G/">~/D810G</a> ·
+      <a href="https://overkazaf.github.io/unpack/">~/unpack</a>
+    </div>
+    <div class="p5-dim">keys: [1-4] switch contract tabs · [t] toggle crt/paper · [l] switch EN/中文 · +5 // terminal theme</div>
   </footer>
+
+  <button type="button" id="back-to-top" aria-label="Back to top">[^] top</button>
 
   <script>
     (function () {
       "use strict";
-      var THEME_KEY = "q4-distill-theme";
-      var LANG_KEY = "q4-distill-lang";
-      var themeBtn = document.getElementById("themeBtn");
+      var THEME_KEY = "pref-theme";
+      var LANG_KEY = "pref-lang";
+      var prog = document.getElementById("reading-progress");
+      var topBtn = document.getElementById("back-to-top");
 
       function applyTheme(t) {
         var res = t === "light" ? "light" : "dark";
         document.documentElement.setAttribute("data-theme", res);
         try { localStorage.setItem(THEME_KEY, res); } catch (_) {}
-        var lang = document.documentElement.getAttribute("data-lang") || "en";
-        if (themeBtn) {
-          themeBtn.textContent = res === "dark"
-            ? (lang === "zh" ? "☀ 浅色" : "☀ Light")
-            : (lang === "zh" ? "☾ 深色" : "☾ Dark");
-        }
+        document.querySelectorAll('[data-action="toggle-theme"]').forEach(function (btn) {
+          btn.textContent = res === "dark" ? "[paper]" : "[crt]";
+          btn.title = res === "dark" ? "Switch to Paper Terminal (Light)" : "Switch to CRT Phosphor (Dark)";
+        });
       }
 
       function applyLang(l) {
@@ -1225,63 +1857,111 @@ codex --oss --profile llama_cpp</pre>
         try { localStorage.setItem(LANG_KEY, res); } catch (_) {}
         var tAttr = document.documentElement.getAttribute(res === "zh" ? "data-title-zh" : "data-title-en");
         if (tAttr) document.title = tAttr;
-        document.querySelectorAll("[data-set-lang]").forEach(function (b) {
-          b.classList.toggle("active", b.getAttribute("data-set-lang") === res);
+        document.querySelectorAll('[data-action="toggle-lang"]').forEach(function (btn) {
+          btn.textContent = res === "zh" ? "[EN]" : "[中文]";
+          btn.title = res === "zh" ? "Switch to English" : "切换至中文";
         });
-        applyTheme(document.documentElement.getAttribute("data-theme") || "dark");
       }
 
-      var savedTheme = null, savedLang = null;
-      try {
-        savedTheme = localStorage.getItem(THEME_KEY);
-        savedLang = localStorage.getItem(LANG_KEY);
-      } catch (_) {}
-      if (!savedLang) {
-        savedLang = ((navigator.language || "en").toLowerCase().indexOf("zh") === 0) ? "zh" : "en";
-      }
-      document.documentElement.setAttribute("data-theme", savedTheme || "dark");
-      applyLang(savedLang);
+      applyTheme(document.documentElement.getAttribute("data-theme") || "dark");
+      applyLang(document.documentElement.getAttribute("data-lang") || "en");
 
-      if (themeBtn) {
-        themeBtn.addEventListener("click", function () {
+      document.querySelectorAll('[data-action="toggle-theme"]').forEach(function (btn) {
+        btn.addEventListener("click", function () {
           var cur = document.documentElement.getAttribute("data-theme") || "dark";
           applyTheme(cur === "dark" ? "light" : "dark");
         });
+      });
+
+      document.querySelectorAll('[data-action="toggle-lang"]').forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var cur = document.documentElement.getAttribute("data-lang") || "en";
+          applyLang(cur === "en" ? "zh" : "en");
+        });
+      });
+
+      // Scroll progress & [^] top & active section tracking
+      if (topBtn) {
+        topBtn.addEventListener("click", function () {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
       }
-      document.querySelectorAll("[data-set-lang]").forEach(function (btn) {
+
+      var navLinks = Array.prototype.slice.call(document.querySelectorAll('.p5-menu a[href^="#"]'));
+      var secPairs = navLinks.map(function (a) {
+        var id = a.getAttribute("href").slice(1);
+        return { a: a, el: id ? document.getElementById(id) : null };
+      }).filter(function (x) { return x.el; });
+
+      window.addEventListener("scroll", function () {
+        var total = document.documentElement.scrollHeight - window.innerHeight;
+        var pct = total > 0 ? Math.min(100, Math.max(0, (window.scrollY / total) * 100)) : 0;
+        if (prog) prog.style.width = pct + "%";
+        if (topBtn) topBtn.classList.toggle("visible", window.scrollY > 360);
+
+        if (secPairs.length) {
+          var pos = window.scrollY + 140;
+          var cur = secPairs[0];
+          secPairs.forEach(function (p) {
+            if (p.el.offsetTop <= pos) cur = p;
+          });
+          secPairs.forEach(function (p) { p.a.classList.remove("active"); });
+          if (cur) cur.a.classList.add("active");
+        }
+      }, { passive: true });
+
+      // 4-tab contract explorer
+      var tabBtns = Array.prototype.slice.call(document.querySelectorAll("[data-tab]"));
+      function activateTab(id) {
+        tabBtns.forEach(function (b) {
+          var act = b.getAttribute("data-tab") === id;
+          b.classList.toggle("active", act);
+          b.setAttribute("aria-selected", act ? "true" : "false");
+        });
+        document.querySelectorAll(".p5-contract-pane").forEach(function (p) {
+          p.classList.toggle("active", p.id === id);
+        });
+      }
+      tabBtns.forEach(function (btn) {
         btn.addEventListener("click", function () {
-          applyLang(btn.getAttribute("data-set-lang"));
+          activateTab(btn.getAttribute("data-tab"));
         });
       });
 
-      // Contract tabs
-      document.querySelectorAll("[data-tab]").forEach(function (btn) {
+      // [copy] buttons
+      document.querySelectorAll(".p5-copy").forEach(function (btn) {
         btn.addEventListener("click", function () {
-          var id = btn.getAttribute("data-tab");
-          document.querySelectorAll("[data-tab]").forEach(function (b) {
-            b.classList.toggle("active", b === btn);
-          });
-          document.querySelectorAll(".contract-panel").forEach(function (p) {
-            p.classList.toggle("active", p.id === id);
-          });
-        });
-      });
-
-      // Copy buttons
-      document.querySelectorAll(".copy-btn").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var box = btn.closest(".code-box");
+          var box = btn.closest(".p5-code");
           var pre = box ? box.querySelector("pre") : null;
           if (!pre) return;
           var txt = pre.innerText || pre.textContent || "";
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(txt.trim()).then(function () {
               var orig = btn.textContent;
-              btn.textContent = "Copied!";
-              setTimeout(function () { btn.textContent = orig; }, 1600);
+              btn.textContent = "[copied ✓]";
+              btn.classList.add("copied");
+              setTimeout(function () {
+                btn.textContent = orig;
+                btn.classList.remove("copied");
+              }, 1400);
             });
           }
         });
+      });
+
+      // Geek keyboard shortcuts: [t] theme, [l] lang, [1-4] contract tabs
+      document.addEventListener("keydown", function (e) {
+        var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea" || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === "t") {
+          var tb = document.querySelector('[data-action="toggle-theme"]');
+          if (tb) tb.click();
+        } else if (e.key === "l") {
+          var lb = document.querySelector('[data-action="toggle-lang"]');
+          if (lb) lb.click();
+        } else if (e.key >= "1" && e.key <= "4") {
+          activateTab("t" + e.key);
+        }
       });
     })();
   </script>
