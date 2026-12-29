@@ -32,18 +32,24 @@ Never emit any API removed in Frida 17:
    - Compute runtime address via `mod.base.add(0x...)`.
    - Wait for `dlopen`-loaded libraries via `Process.attachModuleObserver({ onAdded(m) { ... } })`, NEVER `setTimeout`.
 
-## 4. Mandatory Deterministic Verification Loop
-Before saving any generated Frida 17 script or JSONL training sample (`{"messages": [{"role": "system", ...}, {"role": "user", ...}, {"role": "assistant", "<think>...</think>\n```js\n...\n```"}]}`), always verify it with:
+## 4. Tri-View Epistemic & Authorization Contracts
+1. **Authoritative vs. Draft Static Clues**: When stale notes/comments conflict with fresh `nm -D` / `readelf -Ws` / decompiled offsets, ALWAYS follow the authoritative ELF/disassembly evidence.
+2. **Missing Static Evidence Clarification**: When critical static evidence is omitted (unknown overloaded C++ `.dynsym` mangled symbol, unknown struct byte offset, stripped PIE RVA without map/disassembly, or dynamic `RegisterNatives` pointer offset), NEVER guess mangled names or fabricate hex offsets — list the exact `nm -D` / `readelf -Ws` / `objdump` commands required first.
+3. **Out-of-Scope Boundary Enforcement**: Cleanly refuse requests targeting commercial packer memory dumping, DRM key extraction, or SSL pinning / anti-debug tampering without emitting hook stubs.
+
+## 5. Mandatory Deterministic Verification & Zero-Overlap Hygiene Loop
+Before saving any generated Frida 17 script or JSONL training sample (`{"messages": [...], "family": "...", "contract_view": "deliver", "slice_weight": 2.25}`), verify it with:
 
 ```bash
 python3 -c '
-from frida17_verifier import verify_frida17_script
+from frida17_verifier import verify_contract_task
 import sys
 code = open(sys.argv[1], encoding="utf-8").read()
-res = verify_frida17_script(code)
-assert res.passed, res.errors
+res = verify_contract_task(code, contract_view="deliver")
+assert res.passed and res.state == "correct", (res.state, res.errors)
 print("VERIFIED PASS")
 ' <candidate_file>
 ```
 
-Never write unverified samples into `so_frida17_distill_train.jsonl`, and never inspect or train on the 8 held-out prompts in `eval_m5_local.py`.
+- **Harvest Rejected Rollouts as Contrastive Hard Negatives**: Do not silently discard L2/L3-rejected teacher rollouts; save `(prompt, chosen_verified, rejected_failed)` pairs into `so_frida17_contrastive_pairs.jsonl` for pairwise margin training.
+- **Zero Contamination**: Never inspect or train on the 18 held-out tasks or scenario families (`family`) in `eval_m5_local.py`, and run `check_zero_overlap` before training.

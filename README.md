@@ -115,10 +115,11 @@ Open [`qwen4_distill_frida17_colab_l4.ipynb`](./qwen4_distill_frida17_colab_l4.i
 | **Step 0** | Environment Preflight | Verifies `NVIDIA L4 (~22.5 GB VRAM, BF16: True)`, `RAM >= 32 GB`, `Disk >= 45 GB`, `node`, `g++`, `nm`, and installs `unsloth`, `transformers>=5.18`, `gguf>=0.17.0`, `trl`. |
 | **Step 1** | L1+L2+L3 Verifier Self-Test | Validates rejection of Frida 16 scripts and C++ demangled symbol traps before any data synthesis begins. |
 | **Step 1.5** | Forward-Compiled `.so` Demo | Live-compiles `libdemo_codec.so` (`g++ -shared -fPIC -O2`) and extracts real `.dynsym` mangled symbols & struct field offsets (`FrameMeta`). |
-| **Step 2** | Dataset Synthesis & Held-Out Split | Builds 13 static+dynamic seed tasks & strictly isolates the **8-task Held-Out Golden Set** (4 ID + 4 OOD, including 4 `.so` ABI/offset/PIE/JNI tasks). Supports `dry_run` (zero API key), `codex_jsonl`, and `teacher_api` (`GLM-5.4` Coding Plan with checkpoint resume). |
-| **Step 3** | GGUF Packed Load & Baseline Eval | Loads `unsloth/Qwen4-35B-A3B-GGUF` (`UD-Q3_K_XL`, `gguf_packed=True`) and records pre-distillation L1 / L2 / L3 / `.so` baseline pass rates. |
-| **Step 4** | Hybrid BF16 LoRA SFT on L4 | Trains `r=16, lora_alpha=16` (`adamw_8bit`, `lr=2e-4`, cosine schedule) on the 7 Sparse Attention + Gated DeltaNet modules comfortably within 24 GB VRAM. |
-| **Step 5** | Post-Distillation A/B Evaluation | Re-evaluates the 8 unseen Golden Set tasks and prints a side-by-side **Before vs. After** verification table (ID, OOD, and `.so` contract scores). |
+| **Step 2** | Tri-View Dataset, Zero-Overlap & Hard Negatives | Builds 13 static+dynamic seeds + 6 Tri-View contract slices (authoritative-vs-draft / missing-evidence clarify / boundary refusal / general retention), enforces zero family overlap against the **18-task Held-Out Suite**, and harvests verifier-rejected rollouts as contrastive negatives. |
+| **Step 3** | GGUF Packed Load & 18-Task Baseline Receipt | Loads `unsloth/Qwen4-35B-A3B-GGUF` (`UD-Q3_K_XL`, `gguf_packed=True`) and records per-item 4-state baseline receipts (`correct / incorrect / false_refusal / unresolved`). |
+| **Step 4** | Surgical Residual-Write LoRA + Contrastive Margin | Defaults to `LORA_SCOPE="residual_write"` (`o_proj` + `out_proj`, `r=32, lora_alpha=64, lr=5e-5`, with `"hybrid_7proj"` toggle for A/B comparison), combining Anti-Early-EOS slice weighting, verifier-negative margin loss, and last-20% Tail Iterate Averaging. |
+| **Step 4.5** | Zero-Step `QR + SVD` Operator Midpoint (Optional) | Synthesizes dual-arm or cross-domain PEFT LoRAs via thin `QR` + small-core `SVD` in `<0.5s` without naive factor-averaging cross-term distortion (also provided as standalone [`lora_midpoint_svd.py`](./lora_midpoint_svd.py)). |
+| **Step 5** | Post-Distillation Tri-View & 9-Rule Release Gates | Re-evaluates all 18 unseen tasks, prints **Before vs. After** slice scores + 4-state transition matrix, and enforces `correct_to_incorrect == 0%` zero regression. |
 | **Step 6–7** | Zero-Merge `Q8_0` LoRA Export & M5 Deploy | Exports a **~20–50 MB `Q8_0` LoRA GGUF** via `save_pretrained_gguf(..., save_method="lora", quantization_method="q8_0")` ready for MacBook Pro M5 hot-mounting. |
 
 ---
@@ -139,11 +140,21 @@ Open [`qwen4_distill_frida17_colab_l4.ipynb`](./qwen4_distill_frida17_colab_l4.i
 codex
 ```
 
-### Phase 2: Train on Google Colab Pro (L4 24GB)
+### Phase 2: Train on Google Colab Pro (L4 24GB) & Optional `QR + SVD` Synthesis
 
-Click **[Open in Colab](https://colab.research.google.com/github/overkazaf/qwen4-distill-frida17/blob/main/qwen4_distill_frida17_colab_l4.ipynb)**, select **Runtime → Change runtime type → L4 GPU**, set `SYNTHESIS_MODE = "dry_run"` (zero key trial) or `"codex_jsonl"` / `"teacher_api"`, and run Steps 0–6 to download `Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf` (~30 MB).
+Click **[Open in Colab](https://colab.research.google.com/github/overkazaf/qwen4-distill-frida17/blob/main/qwen4_distill_frida17_colab_l4.ipynb)**, select **Runtime → Change runtime type → L4 GPU**, set `SYNTHESIS_MODE = "dry_run"` (zero key trial) or `"codex_jsonl"` / `"teacher_api"` with `LORA_SCOPE = "residual_write"`, and run Steps 0–6 to download `Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf` (~30 MB).
 
-### Phase 3: Deploy & Benchmark Locally on MacBook Pro M5 (32GB)
+To synthesize two complementary or cross-domain PEFT LoRA adapters in operator space locally:
+
+```bash
+python3 lora_midpoint_svd.py --self-test
+python3 lora_midpoint_svd.py \
+  --adapter-a ./arm1_anchor_peft \
+  --adapter-b ./arm2_partner_peft \
+  --output-dir ./midpoint_qr_svd_peft
+```
+
+### Phase 3: Deploy & Run Paired Release Gates Locally on MacBook Pro M5 (32GB)
 
 ```bash
 # 1. Install latest llama.cpp (Metal enabled by default on Apple Silicon) & Python deps
@@ -169,10 +180,14 @@ llama-server \
   --port 8080 \
   --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
 
-# 4. Run the 8-task Golden Set deterministic A/B benchmark (omit --lora above to compare baseline!)
+# 4. Run the 18-task Tri-View benchmark & 9-rule Paired State-Transition Release Gates
+#    (record baseline without --lora via --save-receipt baseline_m5.json, then pass --baseline-receipt baseline_m5.json)
+python3 eval_m5_local.py --offline-self-test
 python3 eval_m5_local.py \
   --base-url http://127.0.0.1:8080/v1 \
-  --model qwen4-35b-a3b-so-frida17
+  --model qwen4-35b-a3b-so-frida17 \
+  --suite full18 \
+  --save-receipt candidate_m5.json
 ```
 
 ### Phase 4: Connect Offline `Codex CLI` to Your Distilled Local M5 Server
@@ -212,10 +227,11 @@ codex --oss --profile llama_cpp
 
 ```text
 qwen4-distill-frida17/
-├── qwen4_distill_frida17_colab_l4.ipynb  # End-to-end Colab Pro L4 (24GB) GGUF Packed LoRA training & A/B eval notebook
-├── frida17_verifier.py                   # Standalone L1 (node --check) + L2 (Frida 17) + L3 (.so ABI/offset) verifier
-├── eval_m5_local.py                      # MacBook Pro M5 8-task Golden Set (4 ID + 4 OOD) deterministic benchmark
-├── AGENTS.md                             # Strict .so ABI contract & Frida 17 rules auto-loaded by Codex CLI
+├── qwen4_distill_frida17_colab_l4.ipynb  # End-to-end Colab Pro L4 (24GB) residual-write/margin LoRA, QR+SVD & release-gate notebook
+├── frida17_verifier.py                   # L1 (node --check) + L2 (Frida 17) + L3 (.so ABI) + Tri-View 4-state & zero-overlap verifier
+├── eval_m5_local.py                      # MacBook Pro M5 18-task Tri-View benchmark & 9-rule paired state-transition release gates
+├── lora_midpoint_svd.py                  # Zero-step thin QR + SVD operator-space LoRA midpoint & cross-domain synthesis CLI
+├── AGENTS.md                             # Strict .so ABI, Tri-View boundary & hard-negative harvesting rules loaded by Codex CLI
 ├── architecture_guide.html               # Printable interactive deep-dive architecture workbook
 └── docs/                                 # Bilingual GitHub Pages interactive research showcase (index.html)
 ```
