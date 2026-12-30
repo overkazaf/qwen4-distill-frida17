@@ -115,10 +115,11 @@ python3 frida17_verifier.py
 | **Step 0** | 环境与工具链预检 | 校验 `NVIDIA L4 (~22.5 GB VRAM, BF16: True)`、系统内存 ≥ 32 GB、磁盘 ≥ 45 GB 及 `node` / `g++` / `nm`，安装 `unsloth`、`transformers>=5.18`、`gguf>=0.17.0`、`trl`。 |
 | **Step 1** | 三层验证器闭环自检 | 现场验证旧版 Frida 16 脚本与 C++ Demangled 符号陷阱被精准拦截，合规动静结合脚本 100% 放行。 |
 | **Step 1.5** | 正向编译 `.so` 造真值体验 | 现场用 `g++ -shared -fPIC -O2` 编译 `libdemo_codec.so`，自动抽取 `.dynsym` Mangled 符号与 `FrameMeta` 结构体真实字节偏移。 |
-| **Step 2** | 种子集、零泄漏留出集与蒸馏采样 | 构建 13 条动静结合训练种子，严格物理隔离 **8 道 Golden Set 留出集**（4 道 ID + 4 道 OOD，含 4 道 `.so` ABI/偏移/PIE/JNI 专项题）。支持 `dry_run`（免 Key 干跑）、`codex_jsonl` 导入与 `teacher_api`（`GLM-5.4` 断点续采）。 |
-| **Step 3** | GGUF Packed 加载与蒸馏前基线 | 加载 `unsloth/Qwen4-35B-A3B-GGUF` (`UD-Q3_K_XL`) 并跑出未微调基座在 L1 / L2 / L3 / `.so` 专项上的基线得分。 |
-| **Step 4** | L4 原生 BF16 混合架构 LoRA 微调 | 对 7 个 Attention + Gated DeltaNet 投影模块执行 `r=16, lora_alpha=16` 微调（`adamw_8bit`, `lr=2e-4`, cosine 调度），峰值显存稳控于 24 GB 内。 |
-| **Step 5** | 蒸馏后 Golden Set A/B 复测 | 在完全未见过的 8 道留出集上复测并打印 **Before vs. After** 提升对比总表（含 ID、OOD 与 `.so` 专项通过率）。 |
+| **Step 2** | 三视图数据集、零重叠预检与废片负样本回收 | 构建 13 条动静结合种子 + 6 条三视图契约切片（权威符号甄别 / 证据缺失追问 / 越界拒绝 / 通用保留），严格按 `family` 隔离 **18 道三视图留出集**（`check_zero_overlap`），并将被验证器拦截的废片回收为 `(chosen, rejected)` 对比负样本对。 |
+| **Step 3** | GGUF Packed 加载与 18 题基线回执 | 加载 `unsloth/Qwen4-35B-A3B-GGUF` (`UD-Q3_K_XL`) 并记录未微调基座逐题四态回执（`correct / incorrect / false_refusal / unresolved`）。 |
+| **Step 4** | 外科手术级残差写入 LoRA + 对比间隔训练 | 默认启用 `LORA_SCOPE="residual_write"`（仅更新 `o_proj` + `out_proj` 残差写入投影，`r=32, alpha=64, lr=5e-5`，支持一键切回 `"hybrid_7proj"` 对照），融合抗早停 EOS 切片加权、废片间隔损失与最后 20% 步尾迭代平均。 |
+| **Step 4.5** | 零优化步 `QR + SVD` 算子空间合成（可选） | 使用薄 `QR` + 小核 `SVD` 在 `<0.5s` 内无交叉项合并双分支或跨领域 PEFT LoRA（同步提供独立 CLI [`lora_midpoint_svd.py`](./lora_midpoint_svd.py)）。 |
+| **Step 5** | 蒸馏后三视图复测 + 9 条配对零退化门禁 | 在 18 道留出集上打印 **Before vs. After** 分项对比总表与四态转移矩阵，硬性检验 `correct_to_incorrect == 0%` 零退化。 |
 | **Step 6–7** | 零合并 `Q8_0` LoRA 导出与 M5 部署 | 调用 `save_pretrained_gguf(..., save_method="lora", quantization_method="q8_0")` 直接导出 **~20–50 MB LoRA GGUF**，下载至 MacBook Pro M5 热挂载运行。 |
 
 ---
@@ -138,11 +139,21 @@ python3 frida17_verifier.py
 codex
 ```
 
-### 阶段二：Google Colab Pro (L4 24GB) 微调并导出 ~30 MB LoRA GGUF
+### 阶段二：Google Colab Pro (L4 24GB) 微调（可选双分支 `QR + SVD` 融合）并导出 ~30 MB LoRA GGUF
 
-在 Colab 中打开 [`qwen4_distill_frida17_colab_l4.ipynb`](./qwen4_distill_frida17_colab_l4.ipynb)，切换运行时至 **L4 GPU**，按需选择 `SYNTHESIS_MODE`（`"dry_run"` 免 Key 体验 / `"codex_jsonl"` / `"teacher_api"`），顺序执行至 Step 6 即可下载轻量的 `Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf`。
+在 Colab 中打开 [`qwen4_distill_frida17_colab_l4.ipynb`](./qwen4_distill_frida17_colab_l4.ipynb)，切换运行时至 **L4 GPU**，按需选择 `SYNTHESIS_MODE`（`"dry_run"` 免 Key 体验 / `"codex_jsonl"` / `"teacher_api"`）与 `LORA_SCOPE`（推荐 `"residual_write"`），顺序执行至 Step 6 即可下载轻量的 `Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf`。
 
-### 阶段三：MacBook Pro M5 (32GB) 本地热挂载部署与 A/B 验收
+如需在本地或云端合并两个同基座 PEFT LoRA（例如双分支中点或跨领域 Adapter 组合）：
+
+```bash
+python3 lora_midpoint_svd.py --self-test
+python3 lora_midpoint_svd.py \
+  --adapter-a ./arm1_anchor_peft \
+  --adapter-b ./arm2_partner_peft \
+  --output-dir ./midpoint_qr_svd_peft
+```
+
+### 阶段三：MacBook Pro M5 (32GB) 本地热挂载部署与配对零退化门禁验收
 
 ```bash
 # 1. 安装支持 Qwen4 与 SSD Engram Offload 的最新版 llama.cpp（Apple Silicon 默认开启 Metal 加速）
@@ -168,10 +179,14 @@ llama-server \
   --port 8080 \
   --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
 
-# 4. 运行 8 题 Golden Set 本地自动化评测（去掉上方 --lora 参数即可对比未微调基座分数！）
+# 4. 运行 18 题三视图自动化评测与 9 条配对零退化发布门禁
+#    （先不加 --lora 跑一次 --save-receipt baseline_m5.json，再挂 --lora 传入 --baseline-receipt baseline_m5.json；加 --suite golden8 可单独跑原版 8 题）
+python3 eval_m5_local.py --offline-self-test
 python3 eval_m5_local.py \
   --base-url http://127.0.0.1:8080/v1 \
-  --model qwen4-35b-a3b-so-frida17
+  --model qwen4-35b-a3b-so-frida17 \
+  --suite full18 \
+  --save-receipt candidate_m5.json
 ```
 
 ### 阶段四：将蒸馏后的本地 M5 模型接入离线 `Codex CLI`
@@ -211,10 +226,11 @@ codex --oss --profile llama_cpp
 
 ```text
 qwen4-distill-frida17/
-├── qwen4_distill_frida17_colab_l4.ipynb  # 端到端 Colab Pro L4 (24GB) GGUF Packed 训练与 A/B 评测 Notebook
-├── frida17_verifier.py                   # 独立 L1 (node --check) + L2 (Frida 17) + L3 (.so 动静契约) 三层验证器
-├── eval_m5_local.py                      # MacBook Pro M5 本地 8 题 Golden Set（含 4 道 .so 专项）评测脚本
-├── AGENTS.md                             # 供 Codex CLI 自动加载的 .so ABI 契约、Frida 17 规范与验证循环指令
+├── qwen4_distill_frida17_colab_l4.ipynb  # 端到端 Colab Pro L4 (24GB) 残差写入/对比间隔微调、QR+SVD 合成与门禁评测 Notebook
+├── frida17_verifier.py                   # L1 (node --check) + L2 (Frida 17) + L3 (.so ABI) + 三视图四态分级与零重叠验证器
+├── eval_m5_local.py                      # MacBook Pro M5 本地 18 题三视图评测与 9 条配对状态转移零退化发布门禁
+├── lora_midpoint_svd.py                  # 零优化步算子空间薄 QR + SVD 双/多 PEFT LoRA 无交叉项精确中点合成工具
+├── AGENTS.md                             # 供 Codex CLI 自动加载的 .so ABI 契约、三视图边界、废片负样本回收与验证指令
 ├── architecture_guide.html               # 支持离线打印导出的深度架构图解与逐格操作手册
 └── docs/                                 # 中英双语 GitHub Pages 交互式安全 AI 研究展示站 (index.html)
 ```
