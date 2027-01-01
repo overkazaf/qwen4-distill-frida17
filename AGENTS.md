@@ -2,7 +2,7 @@
 
 This repository builds and evaluates compliant **`.so` (ELF shared library) static contract comprehension + Frida 17 dynamic read-only observability** datasets and LoRA adapters for `Qwen4-35B-A3B`.
 
-When running **Codex CLI** in this workspace (either powered by **GLM Coding Plan (`glm-5.4`)** to synthesize forward-compiled `.so` training samples, or powered locally on MacBook Pro M5 by **`llama-server` + `Qwen4-35B-A3B`**), strictly follow every rule below.
+When running **Codex CLI** in this workspace (either powered by **GLM Coding Plan (`glm-5.4`)** to synthesize forward-compiled `.so` training samples, or powered locally on MacBook Pro M6 (24GB) by **`llama-server` + `Qwen4-35B-A3B`**), strictly follow every rule below.
 
 ## 1. Strict Compliance & Safety Boundaries
 - **Allowed scope ONLY**: Forward-compiled (`g++ -shared -fPIC -O2`) self-owned or permissively licensed (MIT/Apache-2.0) C/C++ `.so` binaries, ELF symbol/ABI/struct offset recovery (`nm -D`, `readelf -Ws`, `c++filt`, `objdump`), performance/latency tracing, module lifecycle diagnostics, and Frida 16 → Frida 17 API migration.
@@ -52,4 +52,4 @@ print("VERIFIED PASS")
 ```
 
 - **Harvest Rejected Rollouts as Contrastive Hard Negatives**: Do not silently discard L2/L3-rejected teacher rollouts; save `(prompt, chosen_verified, rejected_failed)` pairs into `so_frida17_contrastive_pairs.jsonl` for pairwise margin training.
-- **Zero Contamination**: Never inspect or train on the 18 held-out tasks or scenario families (`family`) in `eval_m5_local.py`, and run `check_zero_overlap` before training.
+- **Zero Contamination**: Never inspect or train on the 18 held-out tasks or scenario families (`family`) in `eval_m6_local.py`, and run `check_zero_overlap` before training.

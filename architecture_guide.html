@@ -84,12 +84,12 @@
         <span class="px-2.5 py-1 rounded-full bg-[var(--t-secondary)] text-[var(--t-secondary-fg)] font-medium">动静结合：.so 静态分析 ↔ Frida 17 动态探针</span>
         <span class="px-2.5 py-1 rounded-full border border-[var(--t-border)] text-[var(--t-muted)]">Teacher: 开源 GLM-5.4 (754B · Coding Plan)</span>
         <span class="px-2.5 py-1 rounded-full border border-[var(--t-border)] text-[var(--t-muted)]">Student: 开源 Qwen4-35B-A3B (56.8B)</span>
-        <span class="px-2.5 py-1 rounded-full border border-[var(--t-border)] text-[var(--t-muted)]">训练: Colab L4 (24GB) · 部署: MBP M5 (32GB)</span>
+        <span class="px-2.5 py-1 rounded-full border border-[var(--t-border)] text-[var(--t-muted)]">训练: Colab L4 (24GB) · 部署: MBP M6 (24GB)</span>
       </div>
       <div class="space-y-2">
         <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">双开源跨架构蒸馏实战：GLM-5.4 (754B) → Qwen4-35B-A3B (`.so` + Frida 17)</h1>
         <p class="text-sm sm:text-base text-[var(--t-muted)] leading-relaxed max-w-3xl">
-          单写 Frida 脚本不知道挂哪个 Mangled 符号、结构体偏移是多少；单看 `.so` 静态反编译又拿不到运行时真实入参和耗时。本手册通过<strong class="text-[var(--t-fg)] font-medium">「754B 开源 Loop Transformer (`GLM-5.4` + `Codex CLI`) 正向编译造真值 + 三层确定性拒绝采样 + 56.8B `Qwen4-35B-A3B` GGUF 直训热插拔」</strong>，手把手带你把这套动静结合能力蒸馏进本地 M5 32GB。
+          单写 Frida 脚本不知道挂哪个 Mangled 符号、结构体偏移是多少；单看 `.so` 静态反编译又拿不到运行时真实入参和耗时。本手册通过<strong class="text-[var(--t-fg)] font-medium">「754B 开源 Loop Transformer (`GLM-5.4` + `Codex CLI`) 正向编译造真值 + 三层确定性拒绝采样 + 56.8B `Qwen4-35B-A3B` GGUF 直训热插拔」</strong>，手把手带你把这套动静结合能力蒸馏进本地 M6 24GB。
         </p>
       </div>
       <div class="rounded-lg border border-[var(--t-border)] bg-[var(--t-card)] px-3.5 py-2.5 text-xs text-[var(--t-muted)] leading-relaxed">
@@ -111,7 +111,7 @@
     <section id="arch-e2e" class="space-y-4">
       <div class="space-y-1">
         <p class="text-xs font-medium uppercase tracking-wider text-[var(--t-primary)]">01 · 全局端到端架构图</p>
-        <h2 class="text-xl font-semibold">从「正向编译 `.so` 真值工厂」到「M5 32GB 30MB LoRA 热挂载」</h2>
+        <h2 class="text-xl font-semibold">从「正向编译 `.so` 真值工厂」到「M6 24GB 30MB LoRA 热挂载」</h2>
         <p class="text-sm text-[var(--t-muted)] leading-relaxed">
           用自编译 `.so` 自动抽取真实 ELF 符号和结构体偏移喂给 Teacher，并用 <strong class="text-[var(--t-fg)] font-medium">L1+L2+L3 三层验证器</strong>做拒绝采样，既解决了训练数据「无真值、易幻觉、易踩红线」三大难题，又保证了云端训练与 Mac 本地共用同一份 <code class="font-mono text-[var(--t-code)]">UD-Q3_K_XL</code> 底座。
         </p>
@@ -187,18 +187,18 @@
             <text x="630" y="266" text-anchor="middle" class="s-txt" font-size="12" font-weight="600">~30MB</text>
             <text x="630" y="298" text-anchor="middle" class="s-muted" font-size="12">LoRA</text>
 
-            <!-- Zone 3: MacBook Pro M5 32GB -->
+            <!-- Zone 3: MacBook Pro M6 24GB -->
             <rect x="655" y="14" width="255" height="318" rx="12" class="s-zone" />
-            <text x="671" y="38" class="s-c3" font-size="13" font-weight="700">③ MBP M5 32GB 部署（Step 7）</text>
+            <text x="671" y="38" class="s-c3" font-size="13" font-weight="700">③ MBP M6 24GB 部署（Step 7）</text>
 
             <rect x="671" y="52" width="223" height="74" rx="8" class="s-box" />
-            <text x="782" y="74" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">统一内存 (~19–21 GB)</text>
-            <text x="782" y="94" text-anchor="middle" class="s-muted" font-size="12">UD-Q3_K_XL 骨架 (19.4 GB)</text>
+            <text x="782" y="74" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">统一内存 (~15 GiB 零 Swap)</text>
+            <text x="782" y="94" text-anchor="middle" class="s-muted" font-size="12">UD-IQ2_M 主干 (14.06 GiB)</text>
             <text x="782" y="114" text-anchor="middle" class="s-c2" font-size="12">每 Token 仅激活 3B → ~40 tok/s</text>
 
             <rect x="671" y="138" width="223" height="64" rx="8" class="s-box-dash" />
             <text x="782" y="161" text-anchor="middle" class="s-txt" font-size="13" font-weight="600">高速 NVMe SSD (mmap)</text>
-            <text x="782" y="182" text-anchor="middle" class="s-muted" font-size="12">20B Engram 查找表 (11.5 GB)</text>
+            <text x="782" y="182" text-anchor="middle" class="s-muted" font-size="12">20B Engram 查找表 (10.73 GiB)</text>
 
             <line x1="782" y1="202" x2="782" y2="220" class="s-line" marker-end="url(#arr)" />
 
@@ -234,8 +234,8 @@
       <!-- Panel A: Student Side Comparison -->
       <div id="cmp-panel-student" class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl overflow-hidden space-y-0">
         <div class="px-4 py-3 border-b border-[var(--t-border)] bg-[var(--t-bg)] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="font-semibold text-[var(--t-fg)]">① 学生端：为什么不直接把刚开源的 GLM-5.4 拉到 32GB Mac 本地跑？</span>
-          <span class="font-mono text-[var(--t-muted)]">硬约束：Colab L4 (24GB) ∩ MBP M5 (32GB)</span>
+          <span class="font-semibold text-[var(--t-fg)]">① 学生端：为什么不直接把刚开源的 GLM-5.4 拉到 24GB M6 Mac 本地跑？</span>
+          <span class="font-mono text-[var(--t-muted)]">硬约束：Colab L4 (24GB) ∩ MBP M6 (24GB)</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs min-w-[680px]">
@@ -245,7 +245,7 @@
                 <th class="py-2.5 px-4 font-semibold">总参数 / 激活参数</th>
                 <th class="py-2.5 px-4 font-semibold">实用量化体积</th>
                 <th class="py-2.5 px-4 font-semibold">框架直训与推理状态</th>
-                <th class="py-2.5 px-4 font-semibold">32GB Mac + L4 结论</th>
+                <th class="py-2.5 px-4 font-semibold">24GB M6 Mac + L4 结论</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--t-border)]">
@@ -261,7 +261,7 @@
                 <td class="py-2.5 px-4 font-mono">320B / 18B</td>
                 <td class="py-2.5 px-4 font-mono text-[var(--t-err)]">~190–201 GB (4-bit)</td>
                 <td class="py-2.5 px-4 text-[var(--t-muted)]">llama.cpp / Unsloth 已支持</td>
-                <td class="py-2.5 px-4 text-[var(--t-err)]">❌ 仍远超 32GB Mac 预算</td>
+                <td class="py-2.5 px-4 text-[var(--t-err)]">❌ 仍远超 24GB M6 Mac 预算</td>
               </tr>
               <tr>
                 <td class="py-2.5 px-4 font-mono text-[var(--t-fg)]">GLM-4.7-Flash <span class="text-[var(--t-muted)]">(2026-01)</span></td>
@@ -273,9 +273,9 @@
               <tr class="bg-[var(--t-secondary)]">
                 <td class="py-2.5 px-4 font-mono font-bold text-[var(--t-secondary-fg)]">Qwen4-35B-A3B <span class="font-normal">(本案学生)</span></td>
                 <td class="py-2.5 px-4 font-mono font-semibold text-[var(--t-fg)]">56.8B (含20B Engram) / 3B</td>
-                <td class="py-2.5 px-4 font-mono font-semibold text-[var(--t-ok)]">~20 GB 内存 + 11.5 GB SSD</td>
+                <td class="py-2.5 px-4 font-mono font-semibold text-[var(--t-ok)]">~20 GB 内存 + 10.73 GiB SSD</td>
                 <td class="py-2.5 px-4 font-medium text-[var(--t-ok)]">✅ Unsloth GGUF 直训 + llama.cpp 原生</td>
-                <td class="py-2.5 px-4 font-bold text-[var(--t-ok)]">✅ 黄金卡位（M5 ~35–45 tok/s）</td>
+                <td class="py-2.5 px-4 font-bold text-[var(--t-ok)]">✅ 黄金卡位（M6 24GB 零 Swap）</td>
               </tr>
             </tbody>
           </table>
@@ -315,7 +315,7 @@
                 <td class="py-2.5 px-4 font-medium text-[var(--t-fg)]">Codex CLI 联动方式</td>
                 <td class="py-2.5 px-4 text-[var(--t-ok)]">✅ 智谱 Coding Plan 官方白名单支持 <code class="font-mono text-[var(--t-code)]">Codex CLI</code>（Responses 端点 <code class="font-mono text-[var(--t-code)]">/api/v1</code>），自动编译 <code class="font-mono text-[var(--t-code)]">.so</code> 造真值</td>
                 <td class="py-2.5 px-4 text-[var(--t-muted)]">走 Chat Completions API（Step 2 已保留 <code class="font-mono text-[var(--t-code)]">qwen4_max</code> 备选开关）</td>
-                <td class="py-2.5 px-4 text-[var(--t-ok)]">✅ 开源 <code class="font-mono text-[var(--t-code)]">Codex CLI</code> (Apache-2.0) 外壳训练前接 GLM-5.4、训练后直连 M5 本地 <code class="font-mono text-[var(--t-code)]">llama-server</code></td>
+                <td class="py-2.5 px-4 text-[var(--t-ok)]">✅ 开源 <code class="font-mono text-[var(--t-code)]">Codex CLI</code> (Apache-2.0) 外壳训练前接 GLM-5.4、训练后直连 M6 本地 <code class="font-mono text-[var(--t-code)]">llama-server</code></td>
               </tr>
               <tr>
                 <td class="py-2.5 px-4 font-medium text-[var(--t-fg)]">关键避坑参数</td>
@@ -335,7 +335,7 @@
         </div>
         <div class="p-3.5 rounded-xl bg-[var(--t-card)] border border-[var(--t-border)] space-y-1">
           <div class="font-semibold text-[var(--t-c2)]">本地学生定位：Qwen4-35B-A3B (56.8B SSD Engram)</div>
-          <p class="text-[var(--t-muted)] leading-relaxed">把 754B 老师的动静结合经验浓缩进 <strong class="text-[var(--t-fg)]">~30 MB `Q8_0` LoRA</strong>，靠 3B 激活 + 20B Engram 留 SSD，在 32GB MacBook Pro M5 上以 ~35–45 tok/s 离线接入本地 <code class="font-mono text-[var(--t-code)]">Codex CLI</code>。</p>
+          <p class="text-[var(--t-muted)] leading-relaxed">把 754B 老师的动静结合经验浓缩进 <strong class="text-[var(--t-fg)]">~30 MB `Q8_0` LoRA</strong>，靠 3B 激活 + 20B Engram 留 SSD，在 24GB MacBook Pro M6 上以 零 Swap 离线接入本地 <code class="font-mono text-[var(--t-code)]">Codex CLI</code>。</p>
         </div>
       </div>
     </section>
@@ -413,7 +413,7 @@
         <p class="text-xs font-medium uppercase tracking-wider text-[var(--t-primary)]">04 · 模型内部架构与显存/内存分层图</p>
         <h2 class="text-xl font-semibold">拆解「35B」背后的 56.8B 真实结构：哪些层训、哪些层冻结、权重放哪？</h2>
         <p class="text-sm text-[var(--t-muted)] leading-relaxed">
-          绝大多数人在 L4 (24GB) 或 32GB Mac 上跑爆 <code class="font-mono text-[var(--t-code)]">Qwen4-35B-A3B</code>，都是因为把它当成了普通稠密模型。看懂下面两张图，你就彻底明白每行配置参数背后的物理原因。
+          绝大多数人在 L4 (24GB) 或 24GB M6 Mac 上跑爆 <code class="font-mono text-[var(--t-code)]">Qwen4-35B-A3B</code>，都是因为把它当成了普通稠密模型。看懂下面两张图，你就彻底明白每行配置参数背后的物理原因。
         </p>
       </div>
 
@@ -430,8 +430,8 @@
               <text x="270" y="34" text-anchor="middle" class="s-txt" font-size="12" font-weight="600">输入 Token Embedding（248,320 词表）</text>
 
               <rect x="16" y="60" width="508" height="52" rx="8" class="s-zone-wrn" />
-              <text x="30" y="81" class="s-txt" font-size="13" font-weight="600">Layer 2 · 20B N-gram Engram 查找表（磁盘 11.5 GB）</text>
-              <text x="30" y="101" class="s-muted" font-size="12">🔒 冻结不训 · 每 Token 仅稀疏查 ~16 行 → 可直接放 SSD (mmap) 省出 11.5 GB 内存</text>
+              <text x="30" y="81" class="s-txt" font-size="13" font-weight="600">Layer 2 · 20B N-gram Engram 查找表（磁盘 10.73 GiB）</text>
+              <text x="30" y="101" class="s-muted" font-size="12">🔒 冻结不训 · 每 Token 仅稀疏查 ~16 行 → 可直接放 SSD (mmap) 省出 10.73 GiB 内存</text>
 
               <rect x="16" y="124" width="508" height="134" rx="10" class="s-zone-pri" />
               <text x="30" y="146" class="s-pri" font-size="12" font-weight="700">核心 35B MoE 主干：重复 10 组 × 4 层 = 40 层（每次激活 ~3B）</text>
@@ -467,16 +467,16 @@
               <h3 class="text-sm font-semibold">三级存储分层视图</h3>
               <div class="inline-flex p-0.5 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] text-xs" role="tablist">
                 <button id="tier-btn-colab" type="button" role="tab" class="px-2.5 py-1 rounded-md font-medium bg-[var(--t-primary)] text-[var(--t-primary-fg)]">Colab L4 训练态</button>
-                <button id="tier-btn-m5" type="button" role="tab" class="px-2.5 py-1 rounded-md font-medium text-[var(--t-muted)]">M5 32GB 推理态</button>
+                <button id="tier-btn-m5" type="button" role="tab" class="px-2.5 py-1 rounded-md font-medium text-[var(--t-muted)]">M6 24GB 推理态</button>
               </div>
             </div>
 
             <div class="flex items-center justify-between gap-2 text-xs bg-[var(--t-bg)] border border-[var(--t-border)] rounded-lg px-3 py-2">
               <label for="tier-quant" class="text-[var(--t-muted)]">GGUF 量化档位</label>
               <select id="tier-quant" class="bg-transparent font-mono font-medium text-[var(--t-fg)] focus:outline-none">
-                <option value="q3" selected>UD-Q3_K_XL (19.4 + 11.5 GB · 推荐)</option>
-                <option value="iq4">UD-IQ4_XS (20.5 + 11.5 GB · 备选)</option>
-                <option value="q4">UD-Q4_K_XL (24.7 + 11.5 GB · 紧绷)</option>
+                <option value="q3" selected>UD-Q3_K_XL (19.4 + 10.73 GiB · 推荐)</option>
+                <option value="iq4">UD-IQ4_XS (20.5 + 10.73 GiB · 备选)</option>
+                <option value="q4">UD-Q4_K_XL (24.7 + 10.73 GiB · 紧绷)</option>
               </select>
             </div>
 
@@ -508,7 +508,7 @@
     </section>
 
     <!-- ===================================================================== -->
-    <!-- SECTION 6: L1/L2/L3 Verification Rules & Local M5 A/B Proof           -->
+    <!-- SECTION 6: L1/L2/L3 Verification Rules & Local M6 A/B Proof           -->
     <!-- ===================================================================== -->
     <section id="rules-ab" class="space-y-4 pb-6">
       <div class="space-y-1">
@@ -562,8 +562,8 @@
           <p class="text-[var(--t-muted)] leading-relaxed">同卡同参数复测 8 道题，重点核验 OOD 题（如 PIE RVA + 延迟加载、JNI 原生导出 ABI）是否真正学会迁移推理。</p>
         </div>
         <div class="bg-[var(--t-card)] border border-[var(--t-border)] rounded-xl p-4 space-y-1.5">
-          <div class="font-semibold text-sm">检查点 C · M5 本地 `--lora` A/B</div>
-          <p class="text-[var(--t-muted)] leading-relaxed">Mac 上分别以「不带 <code class="font-mono text-[var(--t-code)]">--lora</code>」和「带 <code class="font-mono text-[var(--t-code)]">--lora</code>」运行 <code class="font-mono text-[var(--t-code)]">eval_m5_local.py</code>，一眼对比通过率跃升与 ~35–45 tok/s 本地吞吐。</p>
+          <div class="font-semibold text-sm">检查点 C · M6 本地 `--lora` A/B</div>
+          <p class="text-[var(--t-muted)] leading-relaxed">Mac 上分别以「不带 <code class="font-mono text-[var(--t-code)]">--lora</code>」和「带 <code class="font-mono text-[var(--t-code)]">--lora</code>」运行 <code class="font-mono text-[var(--t-code)]">eval_m6_local.py</code>，一眼对比通过率跃升与 零 Swap 本地吞吐。</p>
         </div>
       </div>
     </section>
@@ -766,7 +766,7 @@ if (fn) {
     renderSynergy();
 
     // =========================================================================
-    // 2. Interactive 3-Tier Memory Placement (Colab L4 vs MacBook Pro M5 32GB)
+    // 2. Interactive 3-Tier Memory Placement (Colab L4 vs MacBook Pro M6 24GB)
     // =========================================================================
     const TIER_DATA = {
       colab: {
@@ -774,7 +774,7 @@ if (fn) {
           tiers: [
             { label: 'Tier 1 · L4 GPU 显存 (24 GB)', used: 17.5, cap: 24, color: 'var(--t-c1)', detail: '大部分 MoE 热层 + Attention/GDN LoRA 梯度与激活值' },
             { label: 'Tier 2 · Colab 系统 RAM (~53 GB)', used: 22.0, cap: 53, color: 'var(--t-c2)', detail: '其余卸载层 + 20B Engram 缓存（无需频繁读盘，训练快）' },
-            { label: 'Tier 3 · Colab 磁盘缓存 (~110 GB)', used: 31.0, cap: 110, color: 'var(--t-c3)', detail: '存放 UD-Q3_K_XL 双分片 GGUF (19.4 + 11.5 GB)' },
+            { label: 'Tier 3 · Colab 磁盘缓存 (~110 GB)', used: 31.0, cap: 110, color: 'var(--t-c3)', detail: '存放 UD-Q3_K_XL 双分片 GGUF (19.4 + 10.73 GiB)' },
           ],
           note: '<strong class="text-[var(--t-fg)]">Colab L4 训练结论（推荐）：</strong>L4 具备 24GB 原生 BF16 显存 + ~53GB 高 RAM，<code>offload_layers="auto"</code> 可把大部分层放进显存与内存，几乎不卡 SSD，且无 T4 FP16 的 NaN 跳过步问题。'
         },
@@ -782,27 +782,27 @@ if (fn) {
           tiers: [
             { label: 'Tier 1 · L4 GPU 显存 (24 GB)', used: 18.5, cap: 24, color: 'var(--t-c1)', detail: '热层 + LoRA 梯度与激活值（MAX_SEQ_LENGTH=2048）' },
             { label: 'Tier 2 · Colab 系统 RAM (~53 GB)', used: 24.0, cap: 53, color: 'var(--t-c2)', detail: '卸载层 + Engram 表常驻系统内存' },
-            { label: 'Tier 3 · Colab 磁盘缓存 (~110 GB)', used: 32.0, cap: 110, color: 'var(--t-c3)', detail: '存放 UD-IQ4_XS 双分片 GGUF (20.5 + 11.5 GB)' },
+            { label: 'Tier 3 · Colab 磁盘缓存 (~110 GB)', used: 32.0, cap: 110, color: 'var(--t-c3)', detail: '存放 UD-IQ4_XS 双分片 GGUF (20.5 + 10.73 GiB)' },
           ],
-          note: '<strong class="text-[var(--t-fg)]">Colab L4 训练结论（高精度备选）：</strong>与 UD-Q3_K_XL 训练体验接近，仅多占约 1.1 GB 空间；适合本地推理时愿意关闭部分后台应用的 32GB Mac 用户。'
+          note: '<strong class="text-[var(--t-fg)]">Colab L4 训练结论（高精度备选）：</strong>与 UD-Q3_K_XL 训练体验接近，仅多占约 1.1 GB 空间；适合本地推理时愿意关闭部分后台应用的 24GB M6 Mac 用户。'
         },
         q4: {
           tiers: [
             { label: 'Tier 1 · L4 GPU 显存 (24 GB)', used: 20.0, cap: 24, color: 'var(--t-warn)', detail: '显存较满，建议将 MAX_SEQ_LENGTH 控制在 1024~2048' },
             { label: 'Tier 2 · Colab 系统 RAM (~53 GB)', used: 27.5, cap: 53, color: 'var(--t-c2)', detail: '更多冷层卸载至系统 RAM' },
-            { label: 'Tier 3 · Colab 磁盘缓存 (~110 GB)', used: 36.2, cap: 110, color: 'var(--t-c3)', detail: '存放 UD-Q4_K_XL 双分片 GGUF (24.7 + 11.5 GB)' },
+            { label: 'Tier 3 · Colab 磁盘缓存 (~110 GB)', used: 36.2, cap: 110, color: 'var(--t-c3)', detail: '存放 UD-Q4_K_XL 双分片 GGUF (24.7 + 10.73 GiB)' },
           ],
-          note: '<strong class="text-[var(--t-fg)]">Colab L4 训练结论：</strong>L4 依然能训动 UD-Q4_K_XL，但<strong>不建议用于 32GB MacBook Pro</strong>（请切到右侧「M5 32GB 推理态」查看本地内存压力）。'
+          note: '<strong class="text-[var(--t-fg)]">Colab L4 训练结论：</strong>L4 依然能训动 UD-Q4_K_XL，但<strong>不建议用于 24GB M6 MacBook Pro</strong>（请切到右侧「M6 24GB 推理态」查看本地内存压力）。'
         }
       },
       m5: {
         q3: {
           tiers: [
             { label: '统一内存 · macOS + Ghidra/IDE', used: 6.5, cap: 32, color: 'var(--t-muted)', detail: '静态反编译工具 / IDE 与系统常驻开销' },
-            { label: '统一内存 · Qwen4 骨架 + KV + LoRA', used: 20.2, cap: 32, color: 'var(--t-c2)', detail: '19.4 GB 骨架 + 0.8 GB KV/LoRA（总计 ~26.7 / 32 GB，不换页）' },
+            { label: '统一内存 · Qwen4 骨架 + KV + LoRA', used: 20.2, cap: 32, color: 'var(--t-c2)', detail: '14.06 GiB 骨架 + 0.8 GB KV/LoRA（总计 ~26.7 / 32 GB，不换页）' },
             { label: 'NVMe SSD · 20B Engram (mmap)', used: 11.5, cap: 32, color: 'var(--t-c3)', detail: '-ot per_layer_token_embd=CPU 留在 SSD，每 Token 仅读 ~16 行' },
           ],
-          note: '<strong class="text-[var(--t-ok)]">M5 32GB 动静结合最佳拍档：</strong>因为本地还要同时开反编译器/终端跑 Frida，把 11.5 GB Engram 放 SSD 后模型只占 ~20 GB，刚好给静态分析工具留出充足内存，还能跑出 <strong>~35–45 tok/s</strong>！'
+          note: '<strong class="text-[var(--t-ok)]">M6 24GB 动静结合最佳拍档：</strong>因为本地还要同时开反编译器/终端跑 Frida，把 10.73 GiB Engram 放 SSD 后模型只占 ~20 GB，刚好给静态分析工具留出充足内存，还能跑出 <strong>零 Swap</strong>！'
         },
         iq4: {
           tiers: [
@@ -810,7 +810,7 @@ if (fn) {
             { label: '统一内存 · Qwen4 骨架 + KV + LoRA', used: 21.5, cap: 32, color: 'var(--t-warn)', detail: '20.5 GB 骨架 + 1.0 GB KV/LoRA（总计 ~28.0 / 32 GB）' },
             { label: 'NVMe SSD · 20B Engram (mmap)', used: 11.5, cap: 32, color: 'var(--t-c3)', detail: '留在 SSD 按需读取' },
           ],
-          note: '<strong class="text-[var(--t-warn)]">M5 32GB 可用但略紧：</strong>若你在本机同时开 Ghidra（JVM 常占 4–6GB）+ Android 模拟器，建议优先用 <strong>UD-Q3_K_XL</strong> 防止 Swap。'
+          note: '<strong class="text-[var(--t-warn)]">M6 24GB 可用但略紧：</strong>若你在本机同时开 Ghidra（JVM 常占 4–6GB）+ Android 模拟器，建议优先用 <strong>UD-Q3_K_XL</strong> 防止 Swap。'
         },
         q4: {
           tiers: [
@@ -818,7 +818,7 @@ if (fn) {
             { label: '统一内存 · Qwen4 骨架 + KV + LoRA', used: 26.0, cap: 32, color: 'var(--t-err)', detail: '24.7 GB 骨架 + KV（总计 >32 GB，触发 macOS Swap！）' },
             { label: 'NVMe SSD · 20B Engram (mmap)', used: 11.5, cap: 32, color: 'var(--t-c3)', detail: '即使 Engram 放 SSD，骨架本身仍顶爆 32GB' },
           ],
-          note: '<strong class="text-[var(--t-err)]">32GB Mac 不推荐：</strong>仅模型骨架已占 24.7 GB，再开反编译工具必然触发 Swap 掉速，该档位仅建议 48GB/64GB Mac 使用。'
+          note: '<strong class="text-[var(--t-err)]">24GB M6 Mac 不推荐：</strong>仅模型骨架已占 24.7 GB，再开反编译工具必然触发 Swap 掉速，该档位仅建议 48GB/64GB Mac 使用。'
         }
       }
     };
@@ -935,7 +935,7 @@ extra_body = {"reasoning_effort": "high"}  # 仅支持 "low" | "high" | "max"`
         pitfall: '推理评测务必固定 do_sample=False，确保蒸馏前后对比完全可复现、不受随机采样抖动干扰。',
         code: `model, tokenizer = FastLanguageModel.from_pretrained(
     model_name="unsloth/Qwen4-35B-A3B-GGUF",
-    gguf_file="UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+    gguf_file="UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
     gguf_packed=True, offload_layers="auto", max_seq_length=2048,
 )`
       },
@@ -975,7 +975,7 @@ extra_body = {"reasoning_effort": "high"}  # 仅支持 "low" | "high" | "max"`
         env: 'Colab Pro L4 → 下载到 Mac',
         principle: '无需合并 113.7 GB 底座，直接把训练好的 Attention+GDN 低秩增量导出为 llama.cpp 原生支持的 Q8_0 LoRA GGUF 文件。',
         decision: '你甚至可以按场景导出多个几十 MB 的专业插件（如 so-frida17-lora.gguf），在本地按需切换挂载。',
-        action: '运行 Step 6 单元格并将生成的 .gguf 适配器下载到 MacBook Pro M5。',
+        action: '运行 Step 6 单元格并将生成的 .gguf 适配器下载到 MacBook Pro M6 (24GB)。',
         expect: '生成 ~20–50 MB 的 Q8_0 LoRA GGUF 文件。',
         pitfall: '挂载时的底座量化档位（如 UD-Q3_K_XL）建议与训练时保持一致，效果最稳。',
         code: `model.save_pretrained_gguf(
@@ -984,23 +984,23 @@ extra_body = {"reasoning_effort": "high"}  # 仅支持 "low" | "high" | "max"`
       },
       {
         num: 'Step 7',
-        short: 'M5 本地 Codex 与验收',
-        title: 'Step 7 · MacBook Pro M5 (32GB) 本地部署、接入离线 Codex CLI 与 A/B 验收',
-        env: 'MacBook Pro M5 (32GB)',
-        principle: '通过 -ot per_layer_token_embd=CPU 把 11.5 GB Engram 留在 SSD，模型内存稳控在 ~20 GB，实现「Ghidra 静态工具 + 56.8B 本地专属模型 + 离线 Codex CLI」同机丝滑共存！',
-        decision: '给 llama-server 加上 --alias 与 --jinja 参数后，既能跑 eval_m5_local.py 做有无 --lora 的硬核 A/B 对比，又能原生暴露 /v1/responses 接口供 codex --oss --profile llama_cpp 直接调用！',
-        action: '在 Mac 终端启动 llama-server，先跑 eval_m5_local.py 验收，再用 codex --oss --profile llama_cpp 启动离线终端助手。',
-        expect: '内存无红黄压力、生成吞吐 ~35–45 tok/s，Codex CLI 自动加载仓库内 AGENTS.md 零成本离线生成合规 Frida 17 探针。',
+        short: 'M6 本地 Codex 与验收',
+        title: 'Step 7 · MacBook Pro M6 (24GB) 本地部署、接入离线 Codex CLI 与 A/B 验收',
+        env: 'MacBook Pro M6 (24GB)',
+        principle: '通过 -ot per_layer_token_embd=CPU 把 10.73 GiB Engram 留在 SSD，模型内存稳控在 ~20 GB，实现「Ghidra 静态工具 + 56.8B 本地专属模型 + 离线 Codex CLI」同机丝滑共存！',
+        decision: '给 llama-server 加上 --alias 与 --jinja 参数后，既能跑 eval_m6_local.py 做有无 --lora 的硬核 A/B 对比，又能原生暴露 /v1/responses 接口供 codex --oss --profile llama_cpp 直接调用！',
+        action: '在 Mac 终端启动 llama-server，先跑 eval_m6_local.py 验收，再用 codex --oss --profile llama_cpp 启动离线终端助手。',
+        expect: '内存无红黄压力、生成吞吐 零 Swap，Codex CLI 自动加载仓库内 AGENTS.md 零成本离线生成合规 Frida 17 探针。',
         pitfall: '2026 版 Codex CLI 仅支持 wire_api = "responses"，切勿写成旧版 wire_api = "chat"；同时保持 llama.cpp 为最新版（brew upgrade llama.cpp）。',
         code: `llama-server \\
-  --model ./Qwen4-35B-A3B-GGUF/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf \\
+  --model ./Qwen4-35B-A3B-GGUF/UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf \\
   --lora  ./qwen4_so_frida17_lora_gguf/Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf \\
   --alias "qwen4-35b-a3b-so-frida17" --jinja \\
   --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \\
   --ctx-size 32768 --host 127.0.0.1 --port 8080 \\
   --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
 
-python3 eval_m5_local.py --base-url http://127.0.0.1:8080/v1 --model qwen4-35b-a3b-so-frida17
+python3 eval_m6_local.py --base-url http://127.0.0.1:8080/v1 --model qwen4-35b-a3b-so-frida17
 codex --oss --profile llama_cpp`
       }
     ];
