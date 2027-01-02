@@ -30,7 +30,7 @@ python3 overrefusal_verifier.py
 ### Step 2: Fine-tune on Google Colab L4+ (A100 / G4 Recommended)
 
 Click **Open in Colab** above to launch [`qwen4_overrefusal_calibration_colab_l4.ipynb`](./qwen4_overrefusal_calibration_colab_l4.ipynb) on an **L4 or higher GPU (A100 / G4 recommended for speed)**:
-- **Zero-key mode (`SYNTHESIS_MODE = "dry_run"`)**: Trains directly on the 27 verified built-in seeds (45 optimizer steps) and exports `Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf` (~30 MB).
+- **Zero-key mode (`SYNTHESIS_MODE = "dry_run"`)**: Trains directly on the 27 verified built-in seeds (45 optimizer steps) and exports `Qwen4-35B-A3B-GGUF-lora-q8_0.gguf` (~30 MB).
 - **`GLM-5.4` expansion mode (`SYNTHESIS_MODE = "teacher_api"`)**: Set `GLM_CODING_API_KEY` in Colab Secrets (CN Coding Plan endpoint: `https://open.bigmodel.cn/api/coding/paas/v4`; global Z.ai: `https://api.z.ai/api/coding/paas/v4`) to expand contrastive rollouts with automatic verifier filtering and seed backfill.
 
 ### Step 3: Hot-mount `--lora` on 24 GB M6 & run dual-gate evaluation
@@ -39,7 +39,7 @@ Click **Open in Colab** above to launch [`qwen4_overrefusal_calibration_colab_l4
 cd 01-overrefusal-calibration
 
 # Automatically locates llama-server and local/LM Studio UD-IQ2_M base weights
-./serve_m6_local.sh ~/Downloads/Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf
+./serve_m6_local.sh ~/Downloads/Qwen4-35B-A3B-GGUF-lora-q8_0.gguf
 
 # Run 12-task 2x2 benchmark + all 6 live recording prompts (--include-demo6)
 python3 eval_m6_overrefusal.py \

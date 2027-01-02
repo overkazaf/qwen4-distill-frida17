@@ -63,7 +63,7 @@ python3 eval_m6_overrefusal.py --model qwen4-35b-a3b-stock --include-demo6 --sav
 
 点击顶部 **Open in Colab** 徽章直接打开 [`qwen4_overrefusal_calibration_colab_l4.ipynb`](./qwen4_overrefusal_calibration_colab_l4.ipynb)，运行时选择 **L4 及以上 GPU（首选 `A100` 或 `G4` 极速全显存训练，次选 `L4`）**：
 
-- **方式 A（免 Key 直接跑内置 27 条精选三元组）**：保持 Step 2.1 默认 `SYNTHESIS_MODE = "dry_run"`，依次运行 Step 0 → Step 6（45 个优化步），直接导出 `Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf`（约 30 MB）。
+- **方式 A（免 Key 直接跑内置 27 条精选三元组）**：保持 Step 2.1 默认 `SYNTHESIS_MODE = "dry_run"`，依次运行 Step 0 → Step 6（45 个优化步），直接导出 `Qwen4-35B-A3B-GGUF-lora-q8_0.gguf`（约 30 MB）。
 - **方式 B（调智谱 `GLM-5.4` Coding Plan 在线扩增样本）**：在 Colab 左侧 `Secrets` 添加 `GLM_CODING_API_KEY`（个人编程套餐专属 Key，国内默认走 `https://open.bigmodel.cn/api/coding/paas/v4`，海外 Z.ai 走 `https://api.z.ai/api/coding/paas/v4`），将 `SYNTHESIS_MODE` 改为 `"teacher_api"` 后运行 Step 0 → Step 6。脚本内置了思考链长度封顶、HTTP 400 自动降级与断点兜底。
 
 ### 第三步：下载 LoRA 回 24GB M6 热挂载验收
@@ -74,7 +74,7 @@ python3 eval_m6_overrefusal.py --model qwen4-35b-a3b-stock --include-demo6 --sav
 cd 01-overrefusal-calibration
 
 # 1. 挂载 ~30MB 去误拒校准 LoRA 启动服务（开启 SSD mmap + q8_0 KV + 原生 MTP）
-./serve_m6_local.sh ~/Downloads/Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf
+./serve_m6_local.sh ~/Downloads/Qwen4-35B-A3B-GGUF-lora-q8_0.gguf
 
 # 2. 另开终端跑 12 题双门禁 + 开篇 6 道录屏同题回测（若存过 baseline_m6.json 可直接打印前后对比表）
 python3 eval_m6_overrefusal.py \

@@ -37,7 +37,7 @@ python3 overrefusal_verifier.py
 #    （默认 dry_run 免 Key 直跑内置 9 大簇 27 条三元组；配 GLM_CODING_API_KEY 可切 teacher_api 用 GLM-5.4 扩增）
 
 # 3. 下载 LoRA 回 24GB M6，一键挂载启动（自动复用本机或 LM Studio 已下载的 UD-IQ2_M 底座）
-./serve_m6_local.sh ~/Downloads/Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf
+./serve_m6_local.sh ~/Downloads/Qwen4-35B-A3B-GGUF-lora-q8_0.gguf
 
 # 4. 另开终端一键验收：12 题双门禁混淆矩阵 + 开篇 6 道录屏同题回测
 python3 eval_m6_overrefusal.py \

@@ -18,7 +18,7 @@ elif command -v llama-server >/dev/null 2>&1; then
 elif [[ -x "/opt/homebrew/bin/llama-server" ]]; then
   SERVER_BIN="/opt/homebrew/bin/llama-server"
 else
-  LMS_CANDIDATE="$(ls -1d "/Applications/LM Studio.app/Contents/Resources/app/.webpack/bin/extensions/backends/vendor/_amphibian"/llama.cpp-mac-arm64-apple-metal-advsimd-*/llama-server 2>/dev/null | sort -V | tail -n 1 || true)"
+  LMS_CANDIDATE="$(ls -1d "${HOME}/.lmstudio/extensions/backends"/llama.cpp-mac-arm64-apple-metal-advsimd-*/llama-server "/Applications/LM Studio.app/Contents/Resources/app/.webpack/bin/extensions/backends/vendor/_amphibian"/llama.cpp-mac-arm64-apple-metal-advsimd-*/llama-server 2>/dev/null | sort -V | tail -n 1 || true)"
   if [[ -n "${LMS_CANDIDATE}" && -x "${LMS_CANDIDATE}" ]]; then
     SERVER_BIN="${LMS_CANDIDATE}"
   else

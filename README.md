@@ -24,10 +24,10 @@ python3 overrefusal_verifier.py
 ./lab_samples/build.sh host
 
 # 2. Click the Stage 1 "Open in Colab" badge above, select an L4+ GPU (A100 or G4 recommended for speed), run Steps 0-6,
-#    and download the ~30 MB Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf
+#    and download the ~30 MB Qwen4-35B-A3B-GGUF-lora-q8_0.gguf
 
 # 3. Start local llama-server on 24 GB M6 (auto-detects local or LM Studio UD-IQ2_M weights)
-./serve_m6_local.sh ~/Downloads/Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf
+./serve_m6_local.sh ~/Downloads/Qwen4-35B-A3B-GGUF-lora-q8_0.gguf
 
 # 4. Run 12-task dual-gate benchmark + all 6 live recording prompts
 python3 eval_m6_overrefusal.py \
