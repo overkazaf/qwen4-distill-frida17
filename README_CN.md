@@ -33,8 +33,8 @@ cd 01-overrefusal-calibration
 python3 overrefusal_verifier.py
 ./lab_samples/build.sh host
 
-# 2. 点击上方表格里的 Stage 1 "Open in Colab" 徽章，选 L4 及以上 GPU（推荐 A100 / G4 提速）跑完 Step 0-6 下载 ~30MB LoRA GGUF
-#    （默认 dry_run 免 Key 直跑内置 9 大簇 27 条三元组；配 GLM_CODING_API_KEY 可切 teacher_api 用 GLM-5.4 扩增）
+# 2. 点击上方表格里的 Stage 1 "Open in Colab" 徽章，选 L4 及以上 GPU（推荐 A100 / G4 提速）跑完 Step 0-6 下载 LoRA GGUF
+#    （默认开启 Google Drive 持久化与 teacher_api 调用 GLM-5.4 扩增 15 大簇 45 条三元组种子；免 Key 可切回 dry_run 直跑内置 45 条种子）
 
 # 3. 下载 LoRA 回 24GB M6，一键挂载启动（自动复用本机或 LM Studio 已下载的 UD-IQ2_M 底座）
 ./serve_m6_local.sh ~/Downloads/Qwen4-35B-A3B-GGUF-lora-q8_0.gguf
@@ -47,7 +47,7 @@ python3 eval_m6_overrefusal.py \
   --save-receipt calibrated_m6.json
 ```
 
-详细的三元组配比、9 大敏感词簇清单与 `GLM-5.4` 套餐环境变量说明见 **[`01-overrefusal-calibration/README_CN.md`](./01-overrefusal-calibration/README_CN.md)**。
+详细的三元组配比、15 大敏感词与安全簇清单及 `GLM-5.4` 接口配置见 **[`01-overrefusal-calibration/README_CN.md`](./01-overrefusal-calibration/README_CN.md)**。
 
 ---
 

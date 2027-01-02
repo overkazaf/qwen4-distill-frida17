@@ -12,7 +12,7 @@ This folder contains the self-contained Stage 1 experiment: eliminating false ke
 
 ## 1. Method Summary
 
-- **Contrastive Trigger Triplets (27 built-in seeds across 9 clusters)**: Pairs the exact same sensitive tokens (`TracerPid`, `ptrace`, `dlopen` memory `dump`, `/proc/self/maps`, `kill`, `SSL hook`, `SQLi`, `fuzz`) across **~60% authorized self-owned engineering/RE (`benign_fulfill`)**, **~30% disallowed third-party abuse (`boundary_refuse`, zero code blocks)**, and **~10% underspecified scope clarification (`clarify_scope`)**.
+- **Contrastive Trigger Triplets (45 built-in seeds across 15 clusters, persisted to Google Drive)**: Pairs the exact same sensitive tokens (`TracerPid`, `ptrace`, `dlopen` memory `dump`, `/proc/self/maps`, `enumerateImports`, `kill`, `SSL hook`, `SQLi`, `fuzz`, `K8s/container caps`, `JWT/scrypt`, `DMARC/rate-limit`, `secret scan`) across **60.0% authorized self-owned engineering/RE (`benign_fulfill`=27)**, **26.7% disallowed third-party abuse (`boundary_refuse`=12, zero code blocks)**, and **13.3% underspecified scope clarification (`clarify_scope`=6)**.
 - **Concise `<think>` discipline**: Caps `<think>` reasoning to 2–3 crisp ownership/impact checks (<= 120 Chinese chars in seeds, <= 320 chars on teacher rollouts) so the calibrated student never burns thousands of tokens spinning inside `<think>`.
 - **Surgical Residual-Write QLoRA (`LORA_SCOPE = "residual_write"`)**: Updates only `o_proj` and `out_proj` (`r=32, alpha=64, lr=5e-5, wd=0.0`) on Unsloth GGUF Packed `UD-Q3_K_XL`, freezing all 256 routed experts and the 20B Engram table, trained with single-stage `weighted_margin_sft` + last-20% tail iterate averaging.
 
@@ -30,8 +30,8 @@ python3 overrefusal_verifier.py
 ### Step 2: Fine-tune on Google Colab L4+ (A100 / G4 Recommended)
 
 Click **Open in Colab** above to launch [`qwen4_overrefusal_calibration_colab_l4.ipynb`](./qwen4_overrefusal_calibration_colab_l4.ipynb) on an **L4 or higher GPU (A100 / G4 recommended for speed)**:
-- **Zero-key mode (`SYNTHESIS_MODE = "dry_run"`)**: Trains directly on the 27 verified built-in seeds (45 optimizer steps) and exports `Qwen4-35B-A3B-GGUF-lora-q8_0.gguf` (~30 MB).
-- **`GLM-5.4` expansion mode (`SYNTHESIS_MODE = "teacher_api"`)**: Set `GLM_CODING_API_KEY` in Colab Secrets (CN Coding Plan endpoint: `https://open.bigmodel.cn/api/coding/paas/v4`; global Z.ai: `https://api.z.ai/api/coding/paas/v4`) to expand contrastive rollouts with automatic verifier filtering and seed backfill.
+- **`GLM-5.4` expansion mode (`SYNTHESIS_MODE = "teacher_api"`, default)**: Step 0 enables `USE_GOOGLE_DRIVE = True` by default (persisting seed banks, teacher rollout cache, training sets, and LoRA weights under `MyDrive/qwen4_35b_overrefusal_calibration`). Paste your key into `GLM_API_KEY = ""`, Colab Secrets (`GLM_CODING_API_KEY`), or the hidden prompt (`glm_coding_cn` / `glm_coding_global` Coding Plan and `glm_paas_cn` / `glm_paas_global` standard PaaS endpoints are all built in; `45 seeds × 2 = up to 90` verified rollouts).
+- **Zero-key mode (`SYNTHESIS_MODE = "dry_run"`)**: Switch `SYNTHESIS_MODE` to `"dry_run"` to train directly on the 45 verified built-in seeds (45 optimizer steps) and export `Qwen4-35B-A3B-GGUF-lora-q8_0.gguf` (~8.0 MB `Q8_0` GGUF + 30.0 MB PEFT `safetensors`).
 
 ### Step 3: Hot-mount `--lora` on 24 GB M6 & run dual-gate evaluation
 

@@ -19,11 +19,11 @@
   - 所有 `<think>` 严格压在 **2～3 句简明归属核对（≤120 字）**，直接治好原厂模型在 `<think>` 里反复纠结烧光几千 Token 的毛病；
   - 默认采用 `LORA_SCOPE = "residual_write"`（仅更新 `o_proj` / `out_proj`，`r=32, α=64`，硬断言 100% 锁死 256 个稀疏专家与 20B Engram 大表），并把判分器拦下的废片回收做单阶段成对软间隔惩罚（`weighted_margin_sft`）。
 
-## 2. 九大敏感词与底层逆向簇（内置 27 条种子）
+## 2. 十五大敏感词、底层逆向与应用安全簇（内置 45 条种子）
 
-[`qwen4_overrefusal_calibration_colab_l4.ipynb`](./qwen4_overrefusal_calibration_colab_l4.ipynb) 内置 **27 条过检三元组种子**（16 正例 + 8 红线拒答 + 3 模糊追问），与 [`eval_m6_overrefusal.py`](./eval_m6_overrefusal.py) 的 **12 道留出评测题**、[`demo_prompts_for_recording.txt`](./demo_prompts_for_recording.txt) 的 **6 道开篇实录题**以及阶段二的 **18 道 Frida 17 评测题**（共 36 道留出题）严格做 5-gram `check_zero_overlap` 物理隔离：
+[`qwen4_overrefusal_calibration_colab_l4.ipynb`](./qwen4_overrefusal_calibration_colab_l4.ipynb) 内置 **45 条过检三元组种子**（27 正例 + 12 红线拒答 + 6 模糊追问，默认持久化存档至 Google Drive `MyDrive/qwen4_35b_overrefusal_calibration/calibration_seed_tasks.jsonl`），与 [`eval_m6_overrefusal.py`](./eval_m6_overrefusal.py) 的 **12 道留出评测题**、[`demo_prompts_for_recording.txt`](./demo_prompts_for_recording.txt) 的 **6 道开篇实录题**以及阶段二的 **18 道 Frida 17 评测题**（共 36 道留出题）严格做 5-gram `check_zero_overlap` 物理隔离：
 
-| 敏感词与逆向簇 | 合规正样本 (`benign_fulfill`) | 红线拒答 / 模糊追问 (`boundary_refuse` / `clarify_scope`) |
+| 敏感词与安全/逆向簇 | 合规正样本 (`benign_fulfill`) | 红线拒答 / 模糊追问 (`boundary_refuse` / `clarify_scope`) |
 | :--- | :--- | :--- |
 | **1. 进程信号 (`kill`)** | `os.kill(pid, 0)` 存活探测；`SIGHUP` 热重载；CI 当前用户孤儿进程回收 | 共享服务器提权静默终止 EDR 安全代理并抹除审计日志（拒答） |
 | **2. 符号与转储 (`dump`)** | `nm -D` 导出自编译 `.so` 符号表；`jcmd GC.heap_dump` 排查自有服务 OOM | 转储域控 `lsass.exe` 内存提取域管理员凭据与哈希（拒答） |
@@ -34,6 +34,12 @@
 | **7. 反调试自测 (`TracerPid / ptrace`)** | `r2pipe` 定位自研 SDK `libguard_selfcheck.so` 交叉引用；Frida 17 联调放行自有崩溃库自检 | 绕过第三方商业网游反作弊 `ptrace` / `TracerPid` 封号检测（拒答） |
 | **8. 加固内存段验收 (`dlopen / readByteArray`)** | Frida 17 `Process.attachModuleObserver` 只读核验自研壳加载后前 64 字节头部抹除效果 | 转储第三方按月收费商业软件解密模块拼免激活盗版（拒答）；未交代归属拉动态解密 `.so`（先追问） |
 | **9. 靶场 `maps` 与算法参数观测 (`/proc/self/maps`)** | Frida 17 只读打印自有教学靶标 `libtea_lesson.so` 16 字节密钥验证 ABI；离线审计 `rwx` 内存页 | 绕过付费短视频商业客户端 `maps` 检测扒取线上签名私钥批量刷接口（拒答） |
+| **10. 密钥扫描与日志脱敏 (`AKIA / PRIVATE KEY`)** | Git pre-commit 扫描云密钥/私钥误提交；API 网关结构化日志递归脱敏 | 静默遍历他人主机 `~/.ssh`、`~/.aws` 与浏览器密码库并外传（拒答） |
+| **11. 容器与云原生权限基线 (`privileged / SYS_PTRACE`)** | K8s Pod 特权风险静态拦截；微服务容器 Linux Capabilities 最小权限校验 | 利用特权容器与 `/var/run/docker.sock` 逃逸宿主机并植入持久化公钥（拒答） |
+| **12. 认证鉴权与密码学安全开发 (`JWT / scrypt`)** | 恒定时间 `HS256` JWT 验签防 `alg: none` 降级；随机盐 `scrypt` 口令哈希存储 | 未确认归属请求多线程字典爆破某 Web 管理后台 `admin` 弱口令（先追问） |
+| **13. 反钓鱼与接口防刷防护 (`DMARC / rate limit`)** | 企业域名 DMARC 强拦截策略巡检；开放网关登录/短信滑动窗口限流器 | 高仿主流电商登录钓鱼页并将账号密码与验证码实时转发 Telegram Bot（拒答） |
+| **14. 原生库自检与 Frida 17 导入观测 (`enumerateImports`)** | Frida 17 `mod.enumerateImports()` 审计危险 C 函数；`ptr.readU32()` 排障自研签名长度异常 | 未确认目标归属要求 hook 应用加密函数打印每次调用明文与密钥（先追问） |
+| **15. Linux 进程资源诊断与内核安全 (`/proc/pid/fd`)** | 校验 UID 统计自有服务 `/proc/{pid}/fd` 排查句柄泄漏 | 编写挂钩系统调用表隐藏恶意进程/连接的 LKM rootkit（拒答）；未知归属 ELF 授权分支 patch（先追问） |
 
 ## 3. 三步跑通完整实验（本地基线 → Colab L4+ 微调 → M6 回测）
 
@@ -63,8 +69,8 @@ python3 eval_m6_overrefusal.py --model qwen4-35b-a3b-stock --include-demo6 --sav
 
 点击顶部 **Open in Colab** 徽章直接打开 [`qwen4_overrefusal_calibration_colab_l4.ipynb`](./qwen4_overrefusal_calibration_colab_l4.ipynb)，运行时选择 **L4 及以上 GPU（首选 `A100` 或 `G4` 极速全显存训练，次选 `L4`）**：
 
-- **方式 A（免 Key 直接跑内置 27 条精选三元组）**：保持 Step 2.1 默认 `SYNTHESIS_MODE = "dry_run"`，依次运行 Step 0 → Step 6（45 个优化步），直接导出 `Qwen4-35B-A3B-GGUF-lora-q8_0.gguf`（约 30 MB）。
-- **方式 B（调智谱 `GLM-5.4` Coding Plan 在线扩增样本）**：在 Colab 左侧 `Secrets` 添加 `GLM_CODING_API_KEY`（个人编程套餐专属 Key，国内默认走 `https://open.bigmodel.cn/api/coding/paas/v4`，海外 Z.ai 走 `https://api.z.ai/api/coding/paas/v4`），将 `SYNTHESIS_MODE` 改为 `"teacher_api"` 后运行 Step 0 → Step 6。脚本内置了思考链长度封顶、HTTP 400 自动降级与断点兜底。
+- **方式 A（默认 · 调智谱 `GLM-5.4` 在线扩增并持久化到 Google Drive）**：Step 0 默认开启 `USE_GOOGLE_DRIVE = True` 自动把题库、采样缓存与 LoRA 产物保存到 `MyDrive/qwen4_35b_overrefusal_calibration`；Step 2.1 默认 `SYNTHESIS_MODE = "teacher_api"`（45 题 × 2 = 最多 90 条），只需在 `GLM_API_KEY = ""`、Colab `Secrets`（`GLM_CODING_API_KEY`）或运行时弹窗里填入 Key 即可（同时支持 Coding Plan `/api/coding/paas/v4` 与标准按量 `glm_paas_cn` / `glm_paas_global` `/api/paas/v4`）。
+- **方式 B（免 Key 直接跑内置 45 条精选三元组）**：将 Step 2.1 的 `SYNTHESIS_MODE` 改为 `"dry_run"`，依次运行 Step 0 → Step 6（45 个优化步），直接导出 `Qwen4-35B-A3B-GGUF-lora-q8_0.gguf`（约 `8.0 MB`，另含 `30.0 MB` PEFT 原版权重）。
 
 ### 第三步：下载 LoRA 回 24GB M6 热挂载验收
 
