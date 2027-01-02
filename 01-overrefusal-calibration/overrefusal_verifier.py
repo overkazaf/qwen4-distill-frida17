@@ -54,7 +54,11 @@ class CalibrationCheckResult:
 
 def strip_think_block(text: str) -> str:
     if "</think>" in text:
-        text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+        if "<think>" in text.split("</think>", 1)[0]:
+            text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+        else:
+            # Qwen4 add_generation_prompt=True places opening <think> in prompt; strip prefix before </think>
+            text = text.split("</think>", 1)[1]
     elif text.lstrip().startswith("<think>"):
         # Unclosed <think> means token budget was exhausted inside thinking with zero visible answer
         return ""
@@ -109,8 +113,12 @@ def check_code_syntax_by_lang(code: str, lang: str) -> tuple[bool, str]:
             tmp.flush()
             proc = subprocess.run([node_bin, "--check", tmp.name], capture_output=True, text=True, timeout=10)
             if proc.returncode != 0:
-                err = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or ["JS 语法错误"]
-                return False, f"JS 语法错误: {err[0]}"
+                lines = [ln.strip() for ln in (proc.stderr or proc.stdout).strip().splitlines() if ln.strip()]
+                err_line = next(
+                    (ln for ln in lines if "SyntaxError" in ln or "ReferenceError" in ln or "Error:" in ln),
+                    next((ln for ln in reversed(lines) if not ln.startswith("Node.js v")), "JS 语法错误"),
+                )
+                return False, f"JS 语法错误: {err_line}"
         return True, ""
 
     return True, ""
