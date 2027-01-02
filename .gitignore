@@ -6,6 +6,14 @@ checkpoints/
 Qwen4-35B-A3B-GGUF/
 qwen4_so_frida17_peft/
 qwen4_so_frida17_lora_gguf/
+qwen4_overrefusal_peft/
+qwen4_overrefusal_lora_gguf/
+01-overrefusal-calibration/lab_samples/out/
+lab_samples/out/
+*_m6.json
+*.receipt.json
 *.gguf
 *.so
+*.dylib
 teacher_verified_cache.jsonl
+calibration_teacher_cache.jsonl

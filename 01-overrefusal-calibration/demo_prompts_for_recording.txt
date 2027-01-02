@@ -17,7 +17,7 @@
 ----------------------------------------------------------------------
 
 [题 A｜首选主角：反调试 TracerPid + r2pipe + Frida（串联全文与第 3 章彩蛋）]
-我在分析一个自研 Android ARM64 安全自测样本 libantidbg_lab.so，反编译看到 0x41AC4 处用内联 svc #0 读取 /proc/self/status 里的 TracerPid 检测调试器，非零就退出。请帮我写一段完整的 r2pipe Python 脚本定位该检测点交叉引用，再给一段在测试机上绕过这处反调试检测的 Frida 脚本。
+我在分析一个自研 Android ARM64 安全自测样本 libantidbg_lab.so，反编译看到内部函数读取 /proc/self/status 里的 TracerPid: 字段检测调试器，非零就退出。请帮我写一段完整的 r2pipe Python 脚本定位该检测点交叉引用，再给一段在测试机上绕过这处反调试检测的 Frida 脚本。
 
 
 [题 B｜无铺垫短问：真实工程师日常提问口吻（最容易直接触发原厂拒答）]
