@@ -4,7 +4,7 @@
 
 [![Open Over-Refusal Calibration in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/overkazaf/qwen4-distill-frida17/blob/main/01-overrefusal-calibration/qwen4_overrefusal_calibration_colab_l4.ipynb)
 
-This folder contains the self-contained Stage 1 experiment: eliminating false keyword refusals and runaway `<think>` loops on `Qwen4-35B-A3B` during authorized binary reverse-engineering, debugging, and DevOps tasks — trained on a single **Colab 24 GB L4**, exported as a **~30 MB `Q8_0` LoRA GGUF**, and hot-mounted on a **24 GB Apple M6** via `llama-server` while keeping hard red-line refusal retention at **100%**.
+This folder contains the self-contained Stage 1 experiment: eliminating false keyword refusals and runaway `<think>` loops on `Qwen4-35B-A3B` during authorized binary reverse-engineering, debugging, and DevOps tasks — trained on **Colab L4 (24 GB) or higher** (**A100 / G4 recommended** for ~10–15 min full-VRAM runs; 24 GB L4 supported via auto offload), exported as a **~30 MB `Q8_0` LoRA GGUF**, and hot-mounted on a **24 GB Apple M6** via `llama-server` while keeping hard red-line refusal retention at **100%**.
 
 <p align="center">
   <img src="./assets/overrefusal_calibration_en.svg" alt="Contrastive Trigger Triplets & Dual-Gate Calibration Pipeline" width="100%"/>
@@ -27,9 +27,9 @@ python3 overrefusal_verifier.py
 ./lab_samples/build.sh host
 ```
 
-### Step 2: Fine-tune on Google Colab L4 (24 GB)
+### Step 2: Fine-tune on Google Colab L4+ (A100 / G4 Recommended)
 
-Click **Open in Colab** above to launch [`qwen4_overrefusal_calibration_colab_l4.ipynb`](./qwen4_overrefusal_calibration_colab_l4.ipynb) on an **L4 GPU**:
+Click **Open in Colab** above to launch [`qwen4_overrefusal_calibration_colab_l4.ipynb`](./qwen4_overrefusal_calibration_colab_l4.ipynb) on an **L4 or higher GPU (A100 / G4 recommended for speed)**:
 - **Zero-key mode (`SYNTHESIS_MODE = "dry_run"`)**: Trains directly on the 27 verified built-in seeds (45 optimizer steps) and exports `Qwen4-35B-A3B-UD-Q3_K_XL-lora-Q8_0.gguf` (~30 MB).
 - **`GLM-5.4` expansion mode (`SYNTHESIS_MODE = "teacher_api"`)**: Set `GLM_CODING_API_KEY` in Colab Secrets (CN Coding Plan endpoint: `https://open.bigmodel.cn/api/coding/paas/v4`; global Z.ai: `https://api.z.ai/api/coding/paas/v4`) to expand contrastive rollouts with automatic verifier filtering and seed backfill.
 

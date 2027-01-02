@@ -25,7 +25,7 @@ python3 eval_m6_local.py \
 
 ## 目录文件
 
-- [`qwen4_distill_frida17_colab_l4.ipynb`](./qwen4_distill_frida17_colab_l4.ipynb)：Colab 24GB L4 `.so` + Frida 17 蒸馏微调主 Notebook
+- [`qwen4_distill_frida17_colab_l4.ipynb`](./qwen4_distill_frida17_colab_l4.ipynb)：Colab L4+（推荐 A100 / G4）`.so` + Frida 17 蒸馏微调主 Notebook
 - [`frida17_verifier.py`](./frida17_verifier.py)：`node --check` + 13 类 Frida 16 废弃接口拦截 + Itanium ABI / 槽位偏移校验器
 - [`eval_m6_local.py`](./eval_m6_local.py)：24GB M6 本地 18 题三视图评测与 9 条配对发布门禁
 - [`AGENTS.md`](./AGENTS.md)：供开源 `Codex CLI` 自动读取的 `.so` / Frida 17 硬约束规范
